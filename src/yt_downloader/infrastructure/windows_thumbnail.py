@@ -41,6 +41,43 @@ class _SIZE(ctypes.Structure):
     _fields_ = (("cx", ctypes.c_long), ("cy", ctypes.c_long))
 
 
+class _BitmapInfoHeader(ctypes.Structure):
+    _fields_ = (
+        ("size", wintypes.DWORD), ("width", wintypes.LONG), ("height", wintypes.LONG),
+        ("planes", wintypes.WORD), ("bit_count", wintypes.WORD),
+        ("compression", wintypes.DWORD), ("image_size", wintypes.DWORD),
+        ("x_pixels_per_meter", wintypes.LONG), ("y_pixels_per_meter", wintypes.LONG),
+        ("colors_used", wintypes.DWORD), ("colors_important", wintypes.DWORD),
+    )
+
+
+def _read_bitmap(bitmap: ctypes.c_void_p) -> QImage | None:
+    """Copy the Shell bitmap into owned, top-down RGB pixels before releasing it."""
+    gdi = ctypes.windll.gdi32
+    gdi.CreateCompatibleDC.restype = wintypes.HDC
+    dc = wintypes.HDC(gdi.CreateCompatibleDC(None))
+    if not dc:
+        return None
+    try:
+        info = _BitmapInfoHeader(size=ctypes.sizeof(_BitmapInfoHeader))
+        if not gdi.GetDIBits(dc, bitmap, 0, 0, None, ctypes.byref(info), 0):
+            return None
+        width, height = info.width, abs(info.height)
+        if width <= 0 or not height:
+            return None
+        # The same thumbnail can be top-down when fresh and bottom-up when
+        # cached. Request a fixed scan order from GDI instead of guessing it.
+        target = _BitmapInfoHeader(size=info.size, width=width, height=-height, planes=1, bit_count=32)
+        image = QImage(width, height, QImage.Format.Format_RGB32)
+        if image.isNull():
+            return None
+        pixels = ctypes.c_ubyte.from_buffer(image.bits())
+        rows = gdi.GetDIBits(dc, bitmap, 0, height, ctypes.byref(pixels), ctypes.byref(target), 0)
+        return image if rows == height else None
+    finally:
+        gdi.DeleteDC(dc)
+
+
 def _shell_image(path: Path, size: int = 256) -> QImage | None:
     if os.name != "nt" or not path.is_file():
         return None
@@ -90,8 +127,7 @@ def _shell_image(path: Path, size: int = 256) -> QImage | None:
                 logger.info("Shell provider did not return a thumbnail (HRESULT 0x%08X)", result & 0xFFFFFFFF)
                 return None
             try:
-                image = QImage.fromHBITMAP(int(bitmap.value))
-                return image.copy() if not image.isNull() else None
+                return _read_bitmap(bitmap)
             finally:
                 gdi32.DeleteObject(bitmap)
         finally:
