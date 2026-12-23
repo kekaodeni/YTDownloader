@@ -228,9 +228,6 @@ class AppController:
         persisted_update = self.updates.state_store.load()
         if persisted_update.last_checked_at and not restored_update:
             self.window.set_update_state(f"上次检查：{persisted_update.last_checked_at}")
-        clipboard = QGuiApplication.clipboard().text().strip()
-        if clipboard:
-            self.window.download_page.set_clipboard_hint(clipboard)
         if self.settings.auto_check_updates and not restored_update:
             QTimer.singleShot(10_000, lambda: self.updates.check(manual=False))
 
@@ -1233,8 +1230,9 @@ def main(argv: list[str] | None = None) -> int:
             return run_recovery_startup(paths, None, error=error)
         if request is not None:
             return run_recovery_startup(paths, request)
-    app, controller = create_application([sys.argv[0], *qt_args], single_instance=not (
-        known.smoke_test or known.render_preview or known.metadata_process_self_test or known.update_health_check))
+    interactive = not (known.smoke_test or known.render_preview or known.metadata_process_self_test
+                       or known.update_health_check)
+    app, controller = create_application([sys.argv[0], *qt_args], single_instance=interactive)
     if controller is None:
         return 0
     try:
@@ -1244,6 +1242,11 @@ def main(argv: list[str] | None = None) -> int:
             return run_metadata_process_self_test(app)
         if known.theme:
             controller.theme.set_mode(known.theme)
+        # Automated previews and health checks must not read the system clipboard.
+        if interactive:
+            clipboard = QGuiApplication.clipboard().text().strip()
+            if clipboard:
+                controller.window.download_page.set_clipboard_hint(clipboard)
         page_indexes = {"download": 0, "download-demo": 0, "history": 1, "toolbox": 2, "settings": 3, "about": 4}
         controller.window._select_page(page_indexes[known.preview_page])
         if known.preview_page == "download-demo":

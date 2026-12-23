@@ -61,7 +61,7 @@ def test_dispatch_discards_only_finished_task(qapp):
 
 
 @pytest.mark.parametrize('width,height', [(1200, 800), (500, 560)])
-def test_parse_keeps_queue_stable_then_expands_inline(quick_window, qapp, tmp_path, width, height):
+def test_parse_keeps_queue_stable_then_expands_inline(quick_window, qapp, qtbot, tmp_path, width, height):
     w = quick_window
     w.root.resize(width, height)
     page = w.download_page
@@ -85,17 +85,19 @@ def test_parse_keeps_queue_stable_then_expands_inline(quick_window, qapp, tmp_pa
     page.setField('filename', 'my edit')
     page.setAdvancedToggle('advancedExpanded', True)
     run_frames(qapp)
-    QTest.keyClick(w.root, Qt.Key_Escape)
-    run_frames(qapp)
-    assert not page.state['panelOpen']
+    # The animation advances on frame ticks. A wall-clock delay can end
+    # one tick before the last frame on a busy or occluded desktop.
+    with qtbot.waitSignal(panel.visibleChanged, timeout=1000):
+        QTest.keyClick(w.root, Qt.Key_Escape)
+    assert not page.state['panelOpen'] and not panel.isVisible()
     assert find_item(w, 'reopenResult').hasActiveFocus()
     click_item(w, find_item(w, 'reopenResult'))
     run_frames(qapp, 360)
     assert panel.property('opened') and page.state['filename'] == 'my edit'
     assert page.state['advancedExpanded']
-    page.submitted(1)
-    run_frames(qapp)
-    assert not panel.property('visible')
+    with qtbot.waitSignal(panel.visibleChanged, timeout=1000):
+        page.submitted(1)
+    assert not panel.isVisible() and panel.height() == 0
     assert page.state['ready']
     page.set_url('https://example.org/new')
     assert not page.state['ready']

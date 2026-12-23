@@ -52,3 +52,37 @@ def test_frozen_verifier_writes_current_settings_schema(verifier, tmp_path, monk
     assert restored.download_directory == str(videos)
     assert restored.codec_preference == AppSettings().codec_preference
     assert not restored.auto_check_updates
+
+
+@pytest.mark.parametrize('mode', ['interactive', 'preview', 'smoke', 'health'])
+def test_only_interactive_startup_offers_a_clipboard_link(qapp, tmp_path, monkeypatch, mode):
+    """An automatic screenshot must never include the desktop user's clipboard."""
+    from unittest.mock import Mock
+
+    from yt_downloader import app
+    from yt_downloader.infrastructure.paths import AppPaths
+
+    paths = AppPaths.discover(tmp_path / 'data')
+    paths.ensure()
+    clipboard = Mock()
+    link = 'https://example.org/watch/clipboard-sample'
+    clipboard.return_value.text.return_value = link
+    monkeypatch.setattr(app, 'QGuiApplication', Mock(clipboard=clipboard))
+    monkeypatch.setattr(app, 'QTimer', Mock())  # Do not quit the shared QApplication.
+    controller = app.AppController(qapp, paths)
+    runner = Mock()
+    runner.exec.return_value = 0
+    monkeypatch.setattr(app, 'create_application', lambda *args, **kwargs: (runner, controller))
+    arguments = {
+        'interactive': [],
+        'preview': ['--render-preview', str(tmp_path / 'preview.png')],
+        'smoke': ['--smoke-test'],
+        'health': ['--update-health-check', 'trial', str(tmp_path / 'update-trial/startup-health.json')],
+    }
+    assert app.main(arguments[mode]) == 0
+    if mode == 'interactive':
+        clipboard.assert_called_once_with()
+        assert link in controller.window.download_page.state['clipboardHint']
+    else:
+        clipboard.assert_not_called()
+        assert not controller.window.download_page.state['clipboardHint']
