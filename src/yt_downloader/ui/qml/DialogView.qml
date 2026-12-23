@@ -160,17 +160,33 @@ Dialog {
                         onClicked: popup.session.copyReport()
                     }
                 }
-                UiScrollView {
-                    wheel.outer: viewport.wheel
-                    contentHeight: errorText.implicitHeight
-                    Layout.fillWidth: true; Layout.preferredHeight: popup.detailsOpen ? Math.min(180, Math.max(52, errorText.implicitHeight)) : 0
+                Rectangle {
+                    radius: 8; color: theme.state.subtle; clip: true
+                    Layout.fillWidth: true; Layout.minimumWidth: 0
+                    Layout.preferredHeight: popup.detailsOpen ? Math.min(180, Math.max(46, errorText.implicitHeight + 24)) : 0
                     Layout.minimumHeight: 0
                     opacity: popup.detailsOpen ? 1 : 0
                     enabled: popup.detailsOpen
                     visible: popup.detailsOpen || opacity > 0
                     Behavior on Layout.preferredHeight { NumberAnimation { duration: motion.geometry; easing.type: motion.easing } }
                     Behavior on opacity { NumberAnimation { duration: motion.standard } }
-                        TextArea { id: errorText; padding: 12; text: popup.s.details || ""; readOnly: true; selectByMouse: true; wrapMode: TextEdit.Wrap; color: theme.state.text; selectionColor: theme.state.selection; selectedTextColor: theme.state.text; font.family: theme.fontFamily("Caption", text); font.pointSize: theme.fontSize("Caption"); font.weight: theme.fontWeight("Caption"); background: Rectangle { color: theme.state.subtle; radius: 8 } }
+                    // Keep the text at its natural height even while the viewport animates from zero.
+                    UiScroll {
+                        id: detailsView; objectName: "errorDetailsViewport"
+                        anchors.fill: parent
+                        wheelController.outer: viewport.wheel
+                        contentHeight: errorText.implicitHeight + 24
+                        onVisibleChanged: if (visible) contentY = originY
+                        TextEdit {
+                            id: errorText; objectName: "errorDetailsText"
+                            x: 12; y: 12; width: Math.max(1, detailsView.width - 12 - detailsView.contentInsetRight)
+                            text: popup.s.details || ""; textFormat: TextEdit.PlainText
+                            readOnly: true; selectByMouse: true; wrapMode: TextEdit.Wrap
+                            color: theme.state.text; selectionColor: theme.state.selection; selectedTextColor: theme.state.text
+                            font.family: theme.fontFamily("Caption", text); font.pointSize: theme.fontSize("Caption")
+                            font.weight: theme.fontWeight("Caption")
+                        }
+                    }
                 }
             }
             ColumnLayout {

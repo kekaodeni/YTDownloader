@@ -52,6 +52,10 @@ def test_update_error_dialog_retry_copy_close(quick_window,qapp):
     run_frames(qapp)
     copy_report = find_item(quick_window, 'errorCopyReport')
     assert copy_report.isVisible() and copy_report.property('text') == '复制错误报告'
+    details = find_item(quick_window, 'errorDetailsText')
+    assert details.isVisible() and details.property('text') == 'detail'
+    assert details.height() > 0 and details.width() > 0
+    assert details.height() <= find_item(quick_window, 'errorDetailsViewport').height()
     click_item(quick_window,next(x for x in buttons if x.property('text')=='重试'))
     dialog.retry()
     assert retries == [True]

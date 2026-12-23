@@ -15,6 +15,7 @@ from PySide6.QtQuick import QQuickWindow
 
 from yt_downloader import __version__
 from yt_downloader.infrastructure.runtime import resource_path
+from yt_downloader.services.error_report_service import redact_sensitive
 from yt_downloader.ui.quick_dialogs import DialogBridge
 from yt_downloader.ui.quick_download import DownloadPresenter
 from yt_downloader.ui.quick_toolbox import ToolboxPresenter
@@ -82,7 +83,8 @@ class MainWindow(ViewState):
         super().__init__(None, page=0, reduceMotion=settings.reduce_motion, allowClose=False,
                          updateVisible=False, updateText='', version=__version__, projectError='',
                          recoveryVisible=False, recoveryBusy=False, recoveryText='', updateStatus='尚未检查', updateChecking=False, updateAction='检查更新', updateReview=False)
-        self.update(notificationVisible=False, notificationTitle='', notificationBody='')
+        self.update(notificationVisible=False, notificationTitle='', notificationBody='',
+                    updateIssue='', updateDetails='')
         self._notification_timer = QTimer(self)
         self._notification_timer.setSingleShot(True)
         self._notification_timer.timeout.connect(lambda: self.update(notificationVisible=False))
@@ -345,8 +347,21 @@ class MainWindow(ViewState):
     def set_update_state(self, text, *, busy=False, review=False, ready=False):
         self._update_status_source = str(text)
         self._update_ready = bool(ready)
-        self.update(updateChecking=busy, updateReview=review)
+        self.update(updateChecking=busy, updateReview=review, updateIssue='', updateDetails='')
         self._refresh_localized_shell()
+
+    def set_update_issue(self, error):
+        issue = error.body_message_id or 'update.issue_unknown'
+        details = redact_sensitive(error.technical_message).strip() if error.body_message_id else ''
+        self.update(updateIssue=issue, updateDetails=details or error.code)
+
+    @Slot()
+    def copyUpdateReport(self):
+        issue = self._state['updateIssue']
+        if issue:
+            QGuiApplication.clipboard().setText(
+                f"YT Downloader {__version__} · {issue}\n{self.i18n.text(issue)}\n{self._state['updateDetails']}"
+            )
 
     def set_recovery_text(self, text, **values):
         self._recovery_text_source = str(text)

@@ -8,6 +8,10 @@ Keep v0.4.2 as GitHub Latest permanently: unmodified v0.4.1 only calls `/release
 
 Starting with v0.4.2, enumerate the official repository's releases (100 per page, at most 20 pages, 60 second enumeration deadline). Ignore drafts, prereleases, invalid versions and non-upgrades, then order by SemVer. Verify each candidate's detached Ed25519 signature before applying minimum application/helper versions and protocol capabilities. A signed incompatible candidate may be skipped; a bad signature, bad supported schema or failed request must not silently fall back. Incomplete enumeration is an error. Only a selected compatible version advances the persisted anti-rollback floor.
 
+### Rate-limited release discovery
+
+When the release list API returns HTTP 429 or a confirmed quota-related 403, restart enumeration at page one of the same project's public GitHub Releases index. Respect the API cooldown. Check the repository identity, page number, release headings, table of contents and pagination before accepting the list. Use only canonical release URLs constructed from stable version tags. Missing pages, malformed data or a failed metadata check are errors. Both discovery paths require the same signature, compatibility and rollback checks. This fallback never applies to a rejected manifest, package or signature.
+
 ## Two package contracts
 
 | Target | Manifest | Required installer protocol | Layout | Helper capabilities |

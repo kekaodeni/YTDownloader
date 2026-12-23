@@ -89,6 +89,52 @@ def test_pending_package_cannot_be_replaced_by_check(service):
     assert not service.check(manual=True)
 
 
+def test_about_failed_check_stays_inline_and_retries(controller, qapp):
+    from conftest import click_item, find_item, run_frames
+
+    service = controller.updates
+    window = controller.window
+    window._select_page(4)
+    window.check_update_requested.connect(lambda: service.check(manual=True))
+    service.discovery.check = Mock(side_effect=[TimeoutError('offline'), []])
+    run_frames(qapp)
+    button = find_item(window, 'aboutUpdateAction')
+    click_item(window, button)
+    run_frames(qapp)
+    controller.show_error.assert_not_called()
+    assert not window.dialogs.sessions
+    assert window.state['updateIssue'] == 'update.issue_timeout'
+    assert button.property('text') == '重试'
+    assert find_item(window, 'updateCheckNotice').isVisible()
+    click_item(window, find_item(window, 'updateIssueDetails'))
+    run_frames(qapp)
+    details = find_item(window, 'updateIssueDiagnostic')
+    assert details.isVisible() and details.height() > 0 and 'timeout' in details.property('text')
+    assert find_item(window, 'updateIssueCopy').isVisible()
+    window.i18n.setLanguage('en-US')
+    run_frames(qapp)
+    assert 'GitHub' in find_item(window, 'updateIssueMessage').property('text')
+    assert button.property('text') == 'Retry'
+    click_item(window, button)
+    run_frames(qapp)
+    assert service.state == UpdateState.UP_TO_DATE
+    assert not window.state['updateDetails']
+    assert not find_item(window, 'updateCheckNotice').isVisible()
+    assert not service.state_store.load().last_error
+    assert not window.qml_warnings
+
+
+def test_background_check_never_interrupts_current_page(controller):
+    import requests
+
+    controller.updates.discovery.check = Mock(side_effect=requests.ConnectionError('offline'))
+    controller.updates.check(manual=False)
+    assert controller.window.state['page'] == 0
+    assert controller.window.state['updateIssue'] == 'update.issue_network'
+    assert not controller.window.dialogs.sessions
+    controller.show_error.assert_not_called()
+
+
 @pytest.mark.parametrize('operation', ['check', 'download', 'prepare'])
 def test_retry_uses_failed_operation_not_manifest(controller, operation):
     service = controller.updates

@@ -12,12 +12,14 @@ import threading
 import time
 import math
 from typing import Callable
+import requests
 from semver import Version
 
 from PySide6.QtCore import QObject, QThreadPool, Signal
 
 from yt_downloader.core.errors import AppError, ErrorContext
 from yt_downloader.core.errors import OperationCancelled
+from yt_downloader.services.error_report_service import redact_sensitive
 from yt_downloader.updates.models import (
     UpdateCapability, UpdateManifest, UpdateProgress, UpdateRelease, UpdateState, VerifiedUpdatePackage,
 )
@@ -104,6 +106,28 @@ class UpdateService(QObject):
         return True
 
     def _check_worker(self):
+        try:
+            return self._find_candidate()
+        except requests.HTTPError as exc:
+            status = exc.response.status_code if exc.response is not None else None
+            raise AppError('update_http', '无法从 GitHub 获取版本信息，请稍后再试。',
+                           f'GitHub Releases · HTTP {status}' if status else 'GitHub Releases · HTTPError',
+                           body_message_id='update.issue_http') from exc
+        except (requests.Timeout, TimeoutError) as exc:
+            raise AppError('update_timeout', '连接 GitHub 超时，请检查网络或代理设置后重试。',
+                           'GitHub Releases · network timeout', body_message_id='update.issue_timeout') from exc
+        except requests.exceptions.JSONDecodeError as exc:
+            raise AppError('update_invalid', '无法验证版本信息，已停止本次检查。',
+                           'GitHub Releases · Invalid JSON', body_message_id='update.issue_invalid') from exc
+        except requests.RequestException as exc:
+            raise AppError('update_network', '无法连接 GitHub，请检查网络或代理设置后重试。',
+                           f'GitHub Releases · {type(exc).__name__}', body_message_id='update.issue_network') from exc
+        except ValueError as exc:
+            raise AppError('update_invalid', '无法验证版本信息，已停止本次检查。',
+                           'GitHub Releases · ' + (redact_sensitive(str(exc))[:240] or 'Invalid metadata'),
+                           body_message_id='update.issue_invalid') from exc
+
+    def _find_candidate(self):
         releases = self.discovery.check(self.current_version)
         if not releases:
             return None

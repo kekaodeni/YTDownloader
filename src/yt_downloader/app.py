@@ -194,7 +194,7 @@ class AppController:
         self.update_capability = detect_update_capability(trusted_keys=PRODUCTION_TRUSTED_KEYS)
         self.updates = UpdateService(
             current_version=__version__,
-            discovery=UpdateDiscoveryService(self.update_http.get_json),
+            discovery=UpdateDiscoveryService(self.update_http.get_json, fetch_page=self.update_http.get_release_page),
             fetch_bytes=self.update_http.get_bytes,
             keyring=TrustedKeyring(PRODUCTION_TRUSTED_KEYS),
             state_store=UpdateStateStore(paths.update_state),
@@ -226,8 +226,12 @@ class AppController:
         self.refresh_history()
         restored_update = self.updates.restore_verified_package()
         persisted_update = self.updates.state_store.load()
-        if persisted_update.last_checked_at and not restored_update:
-            self.window.set_update_state(f"上次检查：{persisted_update.last_checked_at}")
+        if persisted_update.last_checked_at and not restored_update and not persisted_update.last_error:
+            try:
+                checked_at = datetime.fromisoformat(persisted_update.last_checked_at).astimezone()
+                self.window.set_update_state(f"上次检查：{checked_at:%Y-%m-%d %H:%M}")
+            except (TypeError, ValueError, OverflowError, OSError):
+                logger.warning("Invalid timestamp in update state")
         if self.settings.auto_check_updates and not restored_update:
             QTimer.singleShot(10_000, lambda: self.updates.check(manual=False))
 
@@ -559,7 +563,12 @@ class AppController:
             self._update_dialog.set_state(UpdateState.READY_TO_INSTALL)
 
     def _update_failed(self, error: AppError, manual: bool) -> None:
-        logger.warning("Update operation failed: %s", error.technical_message)
+        logger.warning("Update operation failed: %s", redact_sensitive(error.technical_message))
+        if self.updates.last_operation == 'check':
+            # Both automatic and manual checks belong to About. Neither should
+            # open a modal over an unrelated task if the user has navigated away.
+            self.window.set_update_issue(error)
+            return
         if manual:
             self.show_error(error, title_text="更新失败", retry_callback=self._retry_update)
 

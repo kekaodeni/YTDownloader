@@ -55,6 +55,31 @@ class SecureUpdateHttpClient:
                 response.close()
             session.close()
 
+    def get_release_page(self, page: int) -> str:
+        """Read only the public release index, never an address supplied by the page."""
+        from yt_downloader.updates.discovery import RELEASE_REPOSITORY
+
+        if not 1 <= page <= 20:
+            raise ValueError('Invalid release page')
+        url = f'https://github.com/{RELEASE_REPOSITORY}/releases'
+        if page > 1:
+            url += f'?page={page}'
+        with self._session() as session:
+            session.headers.update({'Accept': 'text/html', 'Accept-Language': 'en'})
+            with session.get(url, timeout=(10, 10), stream=True, allow_redirects=False) as response:
+                response.raise_for_status()
+                if response.status_code != 200 or response.headers.get('Content-Type', '').split(';')[0] != 'text/html':
+                    raise ValueError('Unexpected release index response')
+                started = time.monotonic()
+                body = bytearray()
+                for chunk in response.iter_content(64 * 1024):
+                    if time.monotonic() - started > 20:
+                        raise TimeoutError('Release page exceeded its deadline')
+                    if len(body) + len(chunk) > 4 * 1024 * 1024:
+                        raise ValueError('Release page is too large')
+                    body.extend(chunk)
+                return body.decode('utf-8')
+
     def open_stream(self, url: str, timeout: tuple[int, int]):
         allowed = {'github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com'}
         session = self._session()

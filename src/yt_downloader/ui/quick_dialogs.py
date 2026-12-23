@@ -8,6 +8,7 @@ from PySide6.QtGui import QGuiApplication
 
 from yt_downloader import __version__
 from yt_downloader.core.formatting import format_bytes, format_speed, format_eta
+from yt_downloader.services.error_report_service import redact_sensitive
 from yt_downloader.ui.quick_state import ViewState, RowModel
 from yt_downloader.updates.models import UpdateCapability, UpdateState
 
@@ -214,7 +215,8 @@ class ErrorSession(DialogSession):
                  actions=(), action_callbacks=None):
         no_media = error.code == 'NO_DOWNLOADABLE_MEDIA'
         super().__init__(parent.dialogs, kind='empty_media' if no_media else 'error', title=title_text, modal=True,
-                         details=error.technical_message, hasRetry=retry_callback is not None and not no_media)
+                         details=redact_sensitive(error.technical_message).strip() or error.code,
+                         hasRetry=retry_callback is not None and not no_media)
         self.error = error
         self._title_source = title_text
         self._message_source = error.user_message

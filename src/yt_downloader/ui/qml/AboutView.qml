@@ -2,6 +2,8 @@ import QtQuick
 import QtQuick.Layouts
 
 ColumnLayout {
+    id: about
+    readonly property bool failed: shell.state.updateIssue.length > 0
     objectName: "aboutPage"
     spacing: 16
     SettingCard {
@@ -12,15 +14,20 @@ ColumnLayout {
             title: "YT Downloader"
             titleRole: "SectionTitle"
             subtitle: i18n.messages["about.version"].replace("{version}", shell.state.version)
-            statusText: shell.state.updateStatus
+            statusText: about.failed ? "" : shell.state.updateStatus
             UiButton {
                 objectName: "aboutUpdateAction"
-                text: shell.state.updateChecking ? i18n.messages["update.checking"] : shell.state.updateAction
+                text: shell.state.updateChecking ? i18n.messages["update.checking"]
+                    : about.failed ? i18n.messages["action.retry"] : shell.state.updateAction
+                icon.source: about.failed ? assetsBase + "icons/retry_regular.svg" : ""
+                icon.width: 16; icon.height: 16
+                implicitWidth: Math.max(100, implicitContentWidth + leftPadding + rightPadding)
                 enabled: !shell.state.updateChecking
                 appearance: "primary"
                 onClicked: shell.updateAction()
             }
         }
+        UpdateCheckNotice { Layout.fillWidth: true }
         Rectangle {
             Layout.fillWidth: true; implicitHeight: 3
             color: "transparent"
