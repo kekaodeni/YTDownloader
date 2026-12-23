@@ -177,8 +177,8 @@ def test_taskcard_uses_child_thumbnail_url_when_bytes_are_not_loaded(qapp, tmp_p
         video = replace(request.video, thumbnail_url=thumbnail, thumbnail_bytes=None)
         page.add_task(replace(request, task_id=task_id, video=video))
 
-    assert page.tasks.get(0)['thumbnail'] == 'https://i.ytimg.com/vi/video-a/hqdefault.jpg'
-    assert page.tasks.get(1)['thumbnail'] == 'https://i.ytimg.com/vi/video-b/hqdefault.jpg'
+    assert page.tasks.get(1)['thumbnail'] == 'https://i.ytimg.com/vi/video-a/hqdefault.jpg'
+    assert page.tasks.get(0)['thumbnail'] == 'https://i.ytimg.com/vi/video-b/hqdefault.jpg'
 
 
 def test_resolved_thumbnail_upgrades_taskcard_and_late_updates_ignore_removed_task(qapp, tmp_path):
@@ -234,8 +234,8 @@ def test_taskcard_keeps_normal_video_thumbnail_bytes_and_uses_placeholder_withou
     page.add_task(replace(request, task_id='no-thumbnail',
                           video=replace(request.video, thumbnail_url=None, thumbnail_bytes=None)))
 
-    assert page.tasks.get(0)['thumbnail'] == 'image://thumbs/parsed'
-    assert page.tasks.get(1)['thumbnail'] == ''
+    assert page.tasks.get(1)['thumbnail'] == 'image://thumbs/parsed'
+    assert page.tasks.get(0)['thumbnail'] == ''
 
 
 def test_collection_quality_target_uses_exact_then_best_at_or_below_target():

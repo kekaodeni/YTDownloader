@@ -45,7 +45,8 @@ def run(output):
                 raise RuntimeError(f'Forbidden Windows integration process: {command}')
     sys.addaudithook(audit)
 
-    from yt_downloader.infrastructure import windows_thumbnail
+    from yt_downloader.infrastructure import explorer_provider, windows_thumbnail
+    explorer_provider._read = lambda *_: None
     calls = {'thumbnail_checks': 0, 'shell_notifications': 0}
     def unavailable(*_args, **_kwargs):
         calls['thumbnail_checks'] += 1

@@ -971,6 +971,7 @@ class AppController:
 
     def _change_thumbnail(self, record: HistoryRecord) -> None:
         dialog = ThumbnailDialog(record.file_path, record.video_id, self.paths.thumbnails, self.ffmpeg, self.window)
+        dialog.reveal_requested.connect(self._reveal_file)
         dialog.error.connect(lambda error: self.show_error(error, title_text="封面处理失败"))
         dialog.thumbnail_set.connect(lambda result, task=record.task_id: self._thumbnail_saved(task, result))
         dialog.show()

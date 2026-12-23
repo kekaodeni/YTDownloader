@@ -117,37 +117,41 @@ def test_summaries_expand_and_close_independently_and_keep_failures(page, tmp_pa
     for request in batch(page, tmp_path, 2, 'new'):
         finish(page, request)
     assert [(row['id'], row['expanded']) for row in page._tasks.rows if row.get('kind') == 'summary'] == [
-        ('summary:old', True), ('summary:new', False)]
+        ('summary:new', False), ('summary:old', True)]
     page.summaryAction('summary:old', 'remove')
-    assert [row['id'] for row in page._tasks.rows] == ['old-2', 'summary:new']
+    assert [row['id'] for row in page._tasks.rows] == ['summary:new', 'old-2']
     assert page.task_status(requests[2].task_id) is TaskStatus.FAILED
     assert page.task_status(requests[0].task_id) is None
 
 
-def test_active_transfers_move_ahead_without_reordering_on_ticks(page, tmp_path):
+def test_newest_first_is_independent_of_progress_pause_or_retry(page, tmp_path):
     requests = batch(page, tmp_path, 4)
     ids = [r.task_id for r in requests]
-    def order():
-        return [row['id'] for row in page.tasks.rows]
-
-    finish(page, requests[0])
-    page.task_started(ids[3])
-    assert order() == [ids[3], *ids[:3]]
-    page.update_task(DownloadProgress(ids[3], TaskStatus.DOWNLOADING_VIDEO, 5))
-    page.update_task(DownloadProgress(ids[2], TaskStatus.DOWNLOADING_AUDIO, 20))
-    assert order() == ids[2:] + ids[:2]
     moves = []
     page.tasks.rowsMoved.connect(lambda *_: moves.append(True))
-    page.update_task(DownloadProgress(ids[3], TaskStatus.DOWNLOADING_AUDIO, 55))
-    assert not moves
-    page.paused_task(ids[2])
-    assert order() == [ids[3], *ids[:3]]
-    page.resuming_task(ids[2])
-    assert order() == [ids[3], ids[2], *ids[:2]]
+    page.tasks.modelReset.connect(lambda *_: moves.append(True))
+
+    def check_order():
+        assert [row['id'] for row in page.tasks.rows] == ids[::-1]
+        assert list(page.cards) == ids
+        assert not moves
+
+    check_order()
+    finish(page, requests[0])
+    page.task_started(ids[3])
+    page.update_task(DownloadProgress(ids[3], TaskStatus.DOWNLOADING_VIDEO, 5))
+    page.update_task(DownloadProgress(ids[2], TaskStatus.DOWNLOADING_AUDIO, 20))
+    check_order()
+    page.pausing_task(ids[3])
+    check_order()
+    page.paused_task(ids[3])
+    check_order()
+    page.resuming_task(ids[3])
     finish(page, requests[3])
     page.fail_task(ids[2], TaskStatus.FAILED)
-    assert order() == ids
-    assert list(page.cards) == ids
+    check_order()
+    page.add_task(replace(requests[2], resume_partial=True))
+    check_order()
 
 
 @pytest.mark.parametrize('restart', [False, True])

@@ -44,6 +44,7 @@ class _SIZE(ctypes.Structure):
 def _shell_image(path: Path, size: int = 256) -> QImage | None:
     if os.name != "nt" or not path.is_file():
         return None
+    path = path.absolute()
     ole32 = ctypes.windll.ole32
     shell32 = ctypes.windll.shell32
     gdi32 = ctypes.windll.gdi32
@@ -136,15 +137,20 @@ def images_visually_similar(first: Image.Image, second: Image.Image) -> bool:
     return rms <= 0.18 or (hash_distance <= 18 and rms <= 0.30)
 
 
-def shell_thumbnail_matches(media_path: Path, reference_image: Path) -> bool | None:
+def compare_shell_thumbnail(media_path: Path, reference_image: Path) -> tuple[bool | None, bytes]:
+    """Compare and display the same Explorer bitmap without a second shell request."""
     shell = _shell_image(media_path)
     if shell is None:
-        return None
+        return None, b""
     encoded = _qimage_png(shell)
     if not encoded:
-        return None
+        return None, b""
     with Image.open(BytesIO(encoded)) as shell_image, Image.open(reference_image) as reference:
-        return images_visually_similar(shell_image, reference)
+        return images_visually_similar(shell_image, reference), encoded
+
+
+def shell_thumbnail_matches(media_path: Path, reference_image: Path) -> bool | None:
+    return compare_shell_thumbnail(media_path, reference_image)[0]
 
 
 def notify_shell_updated(path: Path) -> None:
@@ -154,6 +160,6 @@ def notify_shell_updated(path: Path) -> None:
     shell32.SHChangeNotify(
         _SHCNE_UPDATEITEM,
         _SHCNF_PATHW,
-        ctypes.c_wchar_p(str(path)),
+        ctypes.c_wchar_p(str(path.absolute())),
         None,
     )

@@ -125,6 +125,8 @@ class Translator(QObject):
         if not matches:
             return source
         _, message_id, parameters = max(matches, key=lambda item: item[0])
+        if message_id in {"cover.saved_copy", "cover.saved_copy_result"}:
+            parameters["message"] = self.sourceText(parameters["message"])
         return self.text(message_id, parameters)
 
     @Slot(result='QVariantList')

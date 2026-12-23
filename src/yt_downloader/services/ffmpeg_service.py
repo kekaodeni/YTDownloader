@@ -20,6 +20,7 @@ import uuid
 from PIL import Image, UnidentifiedImageError
 
 from yt_downloader.core.errors import AppError, ErrorContext, OperationCancelled
+from yt_downloader.infrastructure.explorer_provider import IcarosStatus, icaros_status
 from yt_downloader.infrastructure.runtime import find_tool
 
 
@@ -33,6 +34,7 @@ class ExplorerCoverStatus(StrEnum):
     MATCHED = "matched"
     NOT_USED = "not_used"
     UNAVAILABLE = "unavailable"
+    BLOCKED = "blocked"
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,6 +43,8 @@ class CoverEmbedResult:
     media_validated: bool
     explorer_status: ExplorerCoverStatus
     message: str
+    explorer_preview: bytes = b""
+    icaros: IcarosStatus = IcarosStatus.NONE
 
 
 def validate_timestamp(timestamp: float, duration: float) -> float:
@@ -508,25 +512,15 @@ class FfmpegService:
             self._validate_cover_candidate(source_probe, candidate_probe)
             self._validate_cover_payload(candidate, cover, candidate_probe, cancel_event)
 
-            explorer_status = ExplorerCoverStatus.UNAVAILABLE
-            checker = self.shell_thumbnail_checker
-            if checker is None and os.name == "nt":
+            matched = None
+            preview = b""
+            provider = IcarosStatus.NONE
+            # An injected validator operates before commit, so it can cancel.
+            if self.shell_thumbnail_checker is not None:
                 try:
-                    from yt_downloader.infrastructure.windows_thumbnail import shell_thumbnail_matches
-                    checker = shell_thumbnail_matches
+                    matched = self.shell_thumbnail_checker(candidate, cover)
                 except Exception:
-                    logger.exception("Windows Shell thumbnail checker is unavailable")
-            if checker is not None:
-                try:
-                    matched = checker(candidate, cover)
-                    explorer_status = (
-                        ExplorerCoverStatus.MATCHED if matched is True
-                        else ExplorerCoverStatus.NOT_USED if matched is False
-                        else ExplorerCoverStatus.UNAVAILABLE
-                    )
-                except Exception:
-                    logger.exception("Windows Shell cover verification failed")
-                    explorer_status = ExplorerCoverStatus.UNAVAILABLE
+                    logger.exception("Custom cover verification failed")
             if cancel_event and cancel_event.is_set():
                 raise OperationCancelled(ErrorContext(stage="Embedding cover"))
             if copying:
@@ -544,24 +538,31 @@ class FfmpegService:
                     notify_shell_updated(destination)
                 except Exception:
                     logger.exception("Could not notify Windows Shell after cover update")
-            if self.shell_thumbnail_checker is None and checker is not None:
+            # Only the final name has a meaningful Explorer thumbnail. Shell
+            # failures after commit must never be reported as a failed write.
+            if self.shell_thumbnail_checker is None and os.name == "nt":
                 try:
-                    matched = checker(destination, cover)
-                    explorer_status = (ExplorerCoverStatus.MATCHED if matched is True
-                                       else ExplorerCoverStatus.NOT_USED if matched is False
-                                       else ExplorerCoverStatus.UNAVAILABLE)
+                    from yt_downloader.infrastructure.windows_thumbnail import compare_shell_thumbnail
+                    provider = icaros_status(destination.suffix)
+                    if provider != IcarosStatus.BLOCKED:
+                        matched, preview = compare_shell_thumbnail(destination, cover)
                 except Exception:
                     logger.exception("Final file Shell thumbnail verification failed")
-                    explorer_status = ExplorerCoverStatus.UNAVAILABLE
-            if explorer_status is ExplorerCoverStatus.MATCHED:
+            if provider == IcarosStatus.BLOCKED:
+                explorer_status = ExplorerCoverStatus.BLOCKED
+                message = "封面已写入视频。"
+            elif matched is True:
+                explorer_status = ExplorerCoverStatus.MATCHED
                 message = "封面已写入视频，Windows Explorer 已识别该封面。"
-            elif explorer_status is ExplorerCoverStatus.NOT_USED:
-                message = "封面已写入视频，但资源管理器未采用该封面。可通过下方入口配置内嵌封面支持。"
+            elif matched is False:
+                explorer_status = ExplorerCoverStatus.NOT_USED
+                message = "封面已写入视频。资源管理器显示的是另一张缩略图。"
             else:
-                message = "封面已写入视频，但无法在当前系统验证 Explorer 的显示结果。"
+                explorer_status = ExplorerCoverStatus.UNAVAILABLE
+                message = "封面已写入视频。暂时无法读取资源管理器的缩略图。"
             if copying:
                 message = f"已另存为 {destination.name}，音视频未重新编码，原文件已保留。\n" + message
-            return CoverEmbedResult(destination, True, explorer_status, message)
+            return CoverEmbedResult(destination, True, explorer_status, message, preview, provider)
         finally:
             candidate.unlink(missing_ok=True)
             if attachment_directory is not None:

@@ -11,11 +11,14 @@ import urllib.request
 import winreg
 import zipfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from yt_downloader.infrastructure.explorer_provider import (
+    ICAROS_THUMBNAIL as CLSID, THUMBNAIL, icaros_status, is_blocked,
+)
+
 VERSION = "3.3.6"
 URL = "https://github.com/Xanashi/Icaros/releases/download/v3.3.6/Icaros_v3.3.6.zip"
 SHA256 = "18854b445420e7167b5f54696009c9ffbc0e7917da9d9a686eac71ea3c81d47a"
-CLSID = "{c5aec3ec-e812-4677-a9a7-4fee1f9aa000}"
-THUMBNAIL = "{e357fccd-a995-4576-b01f-234630154e96}"
 ROOT = Path(os.environ["LOCALAPPDATA"]) / "YTDownloader" / "shell"
 # Keep the previous tool-view backup separate from the actual Windows user.
 BACKUP = ROOT / "icaros-desktop-registration.json"
@@ -83,6 +86,8 @@ def disable():
 
 
 def enable(package=None):
+    if is_blocked(CLSID):
+        raise RuntimeError("Windows has blocked Icaros. No thumbnail settings were changed.")
     with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, rf"Software\Classes\CLSID\{CLSID}\InprocServer32", 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as server:
         registered, _ = winreg.QueryValueEx(server, "")
     if not Path(registered).is_file():
@@ -109,6 +114,8 @@ def enable(package=None):
 
 
 def register_server(package):
+    if is_blocked(CLSID):
+        raise RuntimeError("Windows has blocked Icaros. No components were installed.")
     if not ctypes.windll.shell32.IsUserAnAdmin():
         raise PermissionError("Standard COM registration requires administrator approval.")
     if package is None:
@@ -196,5 +203,20 @@ if __name__ == "__main__":
     actions.add_argument("--unregister-server", action="store_true")
     parser.add_argument("--package", type=Path)
     args = parser.parse_args()
-    result = register_server(args.package) if args.register_server else unregister_server() if args.unregister_server else enable(args.package) if args.enable else disable() if args.disable else {"setup_process_elevated": bool(ctypes.windll.shell32.IsUserAnAdmin()), "registered": read_value(rf"Software\Classes\.mkv\ShellEx\{THUMBNAIL}", ""), "backup_exists": BACKUP.exists()}
+    if args.register_server:
+        result = register_server(args.package)
+    elif args.unregister_server:
+        result = unregister_server()
+    elif args.enable:
+        result = enable(args.package)
+    elif args.disable:
+        result = disable()
+    else:
+        result = {
+            "setup_process_elevated": bool(ctypes.windll.shell32.IsUserAnAdmin()),
+            "registered": read_value(rf"Software\Classes\.mkv\ShellEx\{THUMBNAIL}", ""),
+            "provider_blocked": is_blocked(CLSID),
+            "mkv_status": icaros_status(".mkv").value,
+            "backup_exists": BACKUP.exists(),
+        }
     print(json.dumps(result, ensure_ascii=False, indent=2))

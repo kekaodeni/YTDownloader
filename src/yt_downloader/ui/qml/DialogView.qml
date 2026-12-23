@@ -10,7 +10,8 @@ Dialog {
     property bool detailsOpen: false
     readonly property bool isError: s.kind === "error" || s.kind === "empty_media"
     readonly property bool isExit: s.kind === "confirm" && !!s.exitPrompt
-    readonly property bool compact: isRemoval || isError || isExit
+    readonly property bool isCover: s.kind === "cover"
+    readonly property bool compact: isRemoval || isError || isExit || isCover
     readonly property bool isRemoval: s.kind === "confirm" && !!s.removal && !s.hasFolder
     readonly property bool isBrowserGuide: s.kind === "browser_guide"
     objectName: "dialog-" + s.kind
@@ -30,14 +31,14 @@ Dialog {
     header: Item {
         implicitHeight: popup.isBrowserGuide ? guideHeader.implicitHeight + 36
                       : popup.isExit ? heading.implicitHeight + 28
-                      : popup.isError ? Math.max(72, heading.implicitHeight + 40) : 66
+                      : popup.isError || popup.isCover ? Math.max(72, heading.implicitHeight + 40) : 66
         Rectangle {
-            visible: popup.isError || popup.isExit
+            visible: popup.isError || popup.isExit || popup.isCover
             x: 24; y: popup.isExit ? 24 : 20; width: popup.isExit ? 42 : 36; height: width; radius: 10
             color: Qt.alpha(theme.state.accent, .1)
             UiGlyph {
                 anchors.centerIn: parent
-                name: popup.isExit ? (popup.s.pausedOnly ? "pause" : "history") : "info"
+                name: popup.isCover ? "image" : popup.isExit ? (popup.s.pausedOnly ? "pause" : "history") : "info"
                 size: popup.isExit ? 22 : 20
                 tint: theme.state.accent
             }
@@ -46,9 +47,9 @@ Dialog {
             id: heading; objectName: "dialogTitle"; visible: !popup.isBrowserGuide
             anchors.left: parent.left; anchors.right: parent.right; anchors.margins: 24
             anchors.verticalCenter: parent.verticalCenter
-            anchors.leftMargin: popup.isExit ? 80 : popup.isError ? 72 : 24
+            anchors.leftMargin: popup.isExit ? 80 : popup.isError || popup.isCover ? 72 : 24
             anchors.verticalCenterOffset: popup.isExit ? 8 : popup.compact ? 3 : 0
-            wrapMode: popup.isError || popup.isExit ? Text.Wrap : Text.NoWrap
+            wrapMode: popup.isError || popup.isExit || popup.isCover ? Text.Wrap : Text.NoWrap
             text: popup.s.title; role: "SectionTitle"; elide: Text.ElideRight
         }
         ColumnLayout {
@@ -124,6 +125,7 @@ Dialog {
             id: body; width: viewport.availableWidth; spacing: 16
             Keys.onEscapePressed: if (popup.s.closeEnabled) popup.session.reject()
             UiText {
+                id: dialogMessage
                 objectName: "dialogMessage"; visible: !popup.isBrowserGuide
                 Layout.fillWidth: true; Layout.minimumWidth: 0
                 Layout.leftMargin: popup.isExit ? 56 : 0
@@ -218,26 +220,15 @@ Dialog {
                 UiProgress { Layout.fillWidth: true; visible: popup.s.progressVisible || false; value: popup.s.progress || 0 }
                 UiText { objectName: "updateProgressText"; Layout.fillWidth: true; visible: popup.s.progressVisible || false; text: popup.s.progressText || ""; role: "Caption"; wrapMode: Text.Wrap }
             }
-            ColumnLayout {
-                Layout.fillWidth: true; visible: popup.s.kind === "cover"; spacing: 12
-                UiText { text: popup.s.durationText || ""; role: "Caption"; color: theme.state.muted }
-                Item {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: Math.max(120, Math.min(380, popup.parent ? popup.parent.height - 330 : 380, width / (popup.s.previewRatio || (16 / 9))))
-                    Thumbnail {
-                        objectName: "coverPreview"
-                        anchors.centerIn: parent
-                        width: Math.min(parent.width, parent.height * (popup.s.previewRatio || (16 / 9)))
-                        height: width / (popup.s.previewRatio || (16 / 9))
-                        imageFillMode: Image.PreserveAspectFit
-                        source: popup.s.preview || ""
-                        placeholder: popup.s.previewText || ""
+            Loader {
+                Layout.fillWidth: true; visible: active; active: popup.isCover
+                sourceComponent: Component {
+                    CoverControls {
+                        s: popup.s; session: popup.session
+                        availableHeight: (popup.parent ? popup.parent.height : 760) - 64
+                            - popup.header.implicitHeight - popup.footer.implicitHeight
+                            - dialogMessage.implicitHeight - body.spacing
                     }
-                }
-                Slider { Layout.fillWidth: true; from: 0; to: popup.s.duration || 0; value: popup.s.timestamp || 0; stepSize: 1; enabled: popup.s.controlsEnabled || false; Accessible.name: i18n.messages["cover.time"]; onMoved: popup.session.setTimestamp(value) }
-                RowLayout { Layout.fillWidth: true
-                    UiText { text: i18n.messages["cover.time_seconds"]; role: "Caption" }
-                    UiField { Layout.fillWidth: true; text: (popup.s.timestamp || 0).toFixed(1); enabled: popup.s.controlsEnabled || false; Accessible.name: i18n.messages["cover.time_seconds"]; validator: DoubleValidator { bottom: 0; top: popup.s.duration || 0; decimals: 1; locale: "C" } onEditingFinished: if (acceptableInput) popup.session.setTimestamp(Number(text)) }
                 }
             }
             ColumnLayout {
@@ -305,8 +296,9 @@ Dialog {
                 icon.width: 17; icon.height: 17
                 onClicked: popup.session.answer(true)
             }
-            UiButton { text: i18n.messages["common.preview"]; visible: popup.s.kind === "cover" && !popup.s.completed; enabled: popup.s.previewEnabled || false; onClicked: popup.session.generatePreview() }
             UiButton { text: popup.s.applyText || i18n.messages["action.set_video_cover"]; appearance: "primary"; visible: popup.s.kind === "cover" && !popup.s.completed; enabled: popup.s.applyEnabled || false; onClicked: popup.session.apply() }
+            UiButton { text: i18n.messages["common.preview"]; visible: popup.s.kind === "cover" && !popup.s.completed; enabled: popup.s.previewEnabled || false; onClicked: popup.session.generatePreview() }
+            UiButton { objectName: "coverReveal"; text: i18n.messages["action.open_folder"]; visible: popup.isCover && !!popup.s.completed; onClicked: popup.session.revealFile() }
             UiButton { text: i18n.messages["cover.explorer_support"]; visible: popup.s.kind === "cover" && (popup.s.explorerNeedsSupport || false); onClicked: popup.session.openExplorerSupport() }
             UiButton { text: i18n.messages["update.release_notes"]; visible: popup.s.kind === "update" && (popup.s.canRelease || false); onClicked: popup.session.action("release") }
             UiButton { objectName: "updateDownload"; text: popup.s.downloadText || i18n.messages["update.download_install"]; appearance: "primary"; visible: popup.s.kind === "update" && (popup.s.canDownload || false); onClicked: popup.session.action("download") }

@@ -54,7 +54,7 @@ def test_incremental_task_changes_never_reset_the_model(quick_window,tmp_path):
     source=_request(tmp_path)
     for i in range(40):page.add_task(replace(source,task_id=str(i)))
     for i in range(0,40,2):page.remove_task(str(i))
-    assert [r['id'] for r in page.tasks.rows]==[str(i) for i in range(1,40,2)]
+    assert [r['id'] for r in page.tasks.rows]==[str(i) for i in range(39,0,-2)]
     assert resets==[]
     calls=[];page.remove_requested.connect(calls.append)
     page.taskAction('0','remove')

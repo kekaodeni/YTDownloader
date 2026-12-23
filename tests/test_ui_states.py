@@ -250,8 +250,8 @@ def test_starting_and_cancelling_next_task_keeps_previous_result(quick_window, t
     page.fail_task('second', TaskStatus.CANCELLED)
     page.register_batch([replace(first, task_id='third', batch_id='next')])
     assert set(page.cards) == {'first', 'second'}
-    assert [row['id'] for row in page.tasks.rows] == ['first', 'second']
-    assert page.tasks.get(0)['open']
+    assert [row['id'] for row in page.tasks.rows] == ['second', 'first']
+    assert page.tasks.get(1)['open']
 
 
 def test_completed_subtitle_warning_retranslates_without_translating_media_data(quick_window, qapp, tmp_path):

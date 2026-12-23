@@ -1,13 +1,40 @@
 from pathlib import Path
 import threading
 import time
+from types import SimpleNamespace
 
+import pytest
 from PIL import Image
 from PySide6.QtCore import Qt
 
 from yt_downloader.services.ffmpeg_service import CoverEmbedResult, ExplorerCoverStatus
 from yt_downloader.core.errors import ErrorContext, OperationCancelled
 from yt_downloader.ui.quick_cover import CoverSession as ThumbnailDialog
+from yt_downloader.infrastructure import explorer_provider as provider
+from yt_downloader.infrastructure.explorer_provider import IcarosStatus
+
+
+@pytest.mark.parametrize('thumbnail, reader, blocked, expected', [
+    (provider.ICAROS_THUMBNAIL, '', provider.ICAROS_THUMBNAIL, IcarosStatus.BLOCKED),
+    (provider._PROPERTY_THUMBNAIL, provider.ICAROS_PROPERTY, provider.ICAROS_PROPERTY, IcarosStatus.BLOCKED),
+    (provider._PROPERTY_THUMBNAIL, 'native', provider.ICAROS_THUMBNAIL, IcarosStatus.FALLBACK),
+    (provider.ICAROS_THUMBNAIL, '', '', IcarosStatus.NONE),
+    ('other', provider.ICAROS_PROPERTY, provider.ICAROS_PROPERTY, IcarosStatus.NONE),
+])
+def test_detects_only_relevant_icaros_blocks(monkeypatch, thumbnail, reader, blocked, expected):
+    def read(root, key, name=''):
+        if key == provider._BLOCKED:
+            return '' if name == blocked and root == 'HKEY_LOCAL_MACHINE' else None
+        if key.startswith('CLSID'):
+            return 'provider.dll'
+        if key.endswith('.mkv'):
+            return reader
+        return thumbnail if key.startswith('.mkv') else None
+
+    monkeypatch.setattr(provider, 'os', SimpleNamespace(name='nt'))
+    monkeypatch.setattr(provider, '_read', read)
+    assert provider.icaros_status('.MKV') == expected
+    assert provider.icaros_status('.mp4') == IcarosStatus.NONE
 
 
 class _FakeCoverService:
@@ -78,6 +105,61 @@ def test_closing_during_preview_waits_for_worker_then_leaves_no_jpeg(qtbot, quic
     assert not list(previews.glob("*.jpg"))
 
 
+def test_blocked_icaros_shows_before_writing_and_never_offers_install(
+        monkeypatch, qtbot, quick_window, qapp, tmp_path):
+    from conftest import find_item, run_frames
+    from yt_downloader.ui import quick_cover
+    monkeypatch.setattr(quick_cover, 'icaros_status', lambda ext: IcarosStatus.BLOCKED)
+    media = tmp_path / 'clip.mkv'
+    dialog = ThumbnailDialog(media, 'blocked', tmp_path / 'previews', _FakeCoverService(), quick_window)
+    dialog.show()
+    qtbot.waitUntil(lambda: dialog.state['previewEnabled'])
+    run_frames(qapp, 220)
+    assert find_item(quick_window, 'coverProviderNotice').isVisible()
+    assert 'Windows 已阻止 Icaros' in find_item(quick_window, 'coverProviderTitle').property('text')
+    dialog.generatePreview()
+    qtbot.waitUntil(lambda: dialog.state['applyEnabled'] and dialog.state['controlsEnabled'])
+    dialog.setTimestamp(1.2)
+    assert not dialog.state['applyEnabled'] and not dialog.state['preview']
+    dialog.generatePreview()
+    qtbot.waitUntil(lambda: dialog.state['applyEnabled'])
+    dialog._cover_ready(CoverEmbedResult(media, True, ExplorerCoverStatus.BLOCKED,
+                                        '封面已写入视频。', icaros=IcarosStatus.BLOCKED))
+    run_frames(qapp, 180)
+    assert dialog.state['completed'] and not dialog.state['explorerNeedsSupport']
+    assert not find_item(quick_window, 'coverSeek').isVisible()
+    assert find_item(quick_window, 'coverProviderNotice').isVisible()
+    with qtbot.waitSignal(dialog.reveal_requested, timeout=500) as reveal:
+        dialog.revealFile()
+    assert reveal.args == [str(media)]
+    dialog.reject()
+
+
+def test_fallback_compares_actual_thumbnail_and_keeps_selected_frame(qtbot, quick_window, qapp, tmp_path):
+    from conftest import find_item, run_frames
+    media = tmp_path / 'clip.mkv'
+    dialog = ThumbnailDialog(media, 'fallback', tmp_path / 'previews', _FakeCoverService(), quick_window)
+    dialog.show()
+    qtbot.waitUntil(lambda: dialog.state['previewEnabled'])
+    dialog.generatePreview()
+    qtbot.waitUntil(lambda: dialog.state['applyEnabled'])
+    selected = dialog.state['preview']
+    other = tmp_path / 'explorer.png'
+    Image.new('RGB', (90, 160), 'red').save(other)
+    dialog._cover_ready(CoverEmbedResult(media, True, ExplorerCoverStatus.NOT_USED,
+                                        '封面已写入视频。资源管理器显示的是另一张缩略图。',
+                                        other.read_bytes(), IcarosStatus.FALLBACK))
+    run_frames(qapp, 300)
+    assert dialog.state['preview'] == selected != dialog.state['explorerPreview']
+    assert find_item(quick_window, 'coverExplorerPreview').isVisible()
+    assert not dialog.state['explorerNeedsSupport']
+    quick_window.i18n.setLanguage('en-US')
+    run_frames(qapp, 120)
+    assert 'Windows has blocked Icaros' in find_item(quick_window, 'coverProviderTitle').property('text')
+    assert 'different thumbnail' in dialog.state['message']
+    dialog.reject()
+
+
 def test_cover_preview_preserves_full_portrait_and_landscape_shape(qtbot, quick_window, tmp_path, qapp):
     from conftest import run_frames, find_item
     media=tmp_path/'video.mp4';media.write_bytes(b'test')
@@ -97,7 +179,6 @@ def test_cover_preview_preserves_full_portrait_and_landscape_shape(qtbot, quick_
 
 def test_webm_cover_copy_updates_real_history_and_keeps_original(qtbot, quick_window, tmp_path):
     import hashlib
-    from types import SimpleNamespace
     from yt_downloader.app import AppController
     from yt_downloader.core.models import HistoryRecord, TaskStatus
     from yt_downloader.services.ffmpeg_service import FfmpegService

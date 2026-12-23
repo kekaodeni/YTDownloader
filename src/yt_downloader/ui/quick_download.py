@@ -1072,29 +1072,10 @@ class DownloadPresenter(ViewState):
                 return
             self.download_requested.emit(self.video, self.available_formats[index], self._state['filename'], self._state['directory'])
 
-    @staticmethod
-    def _task_sort_key(row):
-        if row.get('live'):
-            rank = 0
-        elif row.get('status') in {TaskStatus.FETCHING_METADATA, TaskStatus.RESUMING,
-                                  TaskStatus.MERGING, TaskStatus.POST_PROCESSING}:
-            rank = 1
-        else:
-            rank = 2
-        return rank, row['order']
-
     def _publish_task(self, card):
-        # Move only the card whose activity changed. Progress ticks never
-        # reorder simultaneous transfers or change the scheduler's queue.
-        row = dict(card.values)
-        index, old = self._tasks.put(row)
-        key = self._task_sort_key(row)
-        if (old is None and key[0] == 2) or (old and self._task_sort_key(old) == key):
-            return
-        target = sum(self._task_sort_key(other) < key for other in self._tasks.rows)
-        if target != index:
-            self.taskRowsChanging.emit()
-            self._tasks.move(index, target)
+        # Creation order is independent of the worker queue. Status ticks and
+        # same-task retries update the existing delegate without moving it.
+        self._tasks.put(dict(card.values), prepend=True)
 
     def add_task(self, request):
         from yt_downloader.services.download_options import prepare_request
@@ -1156,7 +1137,7 @@ class DownloadPresenter(ViewState):
             return
         summary_id = 'summary:' + batch_id
         expanded = self._summary_expanded.setdefault(batch_id, False)
-        summary = dict(id=summary_id, kind='summary', order=min(card.values['order'] for card in compact),
+        summary = dict(id=summary_id, kind='summary', order=max(card.values['order'] for card in compact),
                        completed=sum(card.status is TaskStatus.COMPLETED for card in cards),
                        failed=sum(card.status is TaskStatus.FAILED for card in cards),
                        cancelled=sum(card.status is TaskStatus.CANCELLED for card in cards),
@@ -1177,7 +1158,7 @@ class DownloadPresenter(ViewState):
         if not inserted:
             rows.append(summary)
         self.taskRowsChanging.emit()
-        self._tasks.replace(sorted(rows, key=self._task_sort_key))
+        self._tasks.replace(sorted(rows, key=lambda row: row['order'], reverse=True))
 
     @Slot(str, str)
     def summaryAction(self, summary_id, action):

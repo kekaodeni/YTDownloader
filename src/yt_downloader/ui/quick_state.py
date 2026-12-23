@@ -57,15 +57,15 @@ class RowModel(QAbstractListModel):
             self.rows[index] = row
             self.dataChanged.emit(self.index(index), self.index(index), [self.ItemRole])
 
-    def put(self, row):
+    def put(self, row, *, prepend=False):
         key = row['id']
         for index, old in enumerate(self.rows):
             if old['id'] == key:
                 self.update_at(index, row)
                 return index, old
-        index = len(self.rows)
+        index = 0 if prepend else len(self.rows)
         self.beginInsertRows(QModelIndex(), index, index)
-        self.rows.append(row)
+        self.rows.insert(index, row)
         self.endInsertRows()
         self.countChanged.emit()
         return index, None

@@ -147,7 +147,9 @@ def test_summary_card_context_and_multiselect(quick_window, qapp, tmp_path):
     assert not find_item(w, 'taskMenu-redownload-summary:old').isVisible()
     click_item(w, find_item(w, 'taskMenu-details-summary:old'))
     run_frames(qapp, 350)
-    assert page.tasks.get(0)['expanded']
+    assert [(r['id'], r['expanded']) for r in page.tasks.rows] == [
+        ('summary:new', False), ('summary:old', True),
+    ]
     click_item(w, find_item(w, 'taskMultiSelect'))
     run_frames(qapp)
     click_item(w, find_item(w, 'batchSelect-summary:old'))

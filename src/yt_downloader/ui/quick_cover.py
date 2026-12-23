@@ -7,6 +7,7 @@ from PySide6.QtCore import QThreadPool, Signal, Slot, QUrl
 from PySide6.QtGui import QImageReader, QDesktopServices
 
 from yt_downloader.core.errors import AppError
+from yt_downloader.infrastructure.explorer_provider import IcarosStatus, icaros_status
 from yt_downloader.services.ffmpeg_service import FfmpegService, ExplorerCoverStatus
 from yt_downloader.core.formatting import format_duration
 from yt_downloader.ui.quick_dialogs import DialogSession
@@ -15,14 +16,17 @@ from yt_downloader.workers.function_worker import FunctionWorker
 
 class CoverSession(DialogSession):
     thumbnail_set = Signal(object)
+    reveal_requested = Signal(str)
     error = Signal(object)
 
     def __init__(self, media_path, video_id, output_directory, ffmpeg, parent):
-        super().__init__(parent.dialogs, kind='cover', title='设置视频封面',
+        super().__init__(parent.dialogs, kind='cover', title='设置视频封面', modal=True,
                          duration=0.0, durationText='正在读取视频时长……', timestamp=0.0,
                          preview='', previewRatio=16 / 9, previewText='选择时间后点击“预览”', previewEnabled=False,
-                         applyEnabled=False, controlsEnabled=True, completed=False, explorerNeedsSupport=False)
+                         applyEnabled=False, controlsEnabled=True, completed=False, explorerNeedsSupport=False,
+                         explorerPreview='', icaros='')
         self._save_copy = not FfmpegService.supports_embedded_cover(media_path)
+        self.update(icaros=icaros_status('.mkv' if self._save_copy else media_path.suffix).value)
         self.update(applyText='另存为 MKV 并写入封面' if self._save_copy else '写入视频封面')
         self.update(message='此格式不能直接内嵌封面。将另存为 MKV，不重新编码，保留原文件；历史记录改为打开新副本。' if self._save_copy else '预览图片只用于写入视频，关闭窗口后会自动清理。')
         self.media_path = media_path
@@ -64,22 +68,27 @@ class CoverSession(DialogSession):
 
     @Slot(float)
     def setTimestamp(self, seconds):
-        if self._state['controlsEnabled']:
-            self.update(timestamp=max(0.0, min(self.duration, round(seconds, 1))))
+        timestamp = max(0.0, min(self.duration, round(seconds, 1)))
+        if self._state['controlsEnabled'] and timestamp != self._state['timestamp']:
+            self.update(timestamp=timestamp, applyEnabled=False, preview='')
 
     @Slot()
     def generatePreview(self):
         if not self._state['previewEnabled']:
             return
-        self.update(previewEnabled=False, preview='', previewRatio=16 / 9, previewText='正在生成预览……')
+        self.update(previewEnabled=False, controlsEnabled=False, applyEnabled=False, preview='', previewText='正在生成预览……')
         worker = FunctionWorker(self.ffmpeg.extract_frame, self.media_path, self._state['timestamp'],
                                 self.preview_path, duration=self.duration, cancel_event=self._apply_cancel)
         self._workers.append(worker)
         worker.signals.result.connect(self._preview_ready)
         worker.signals.error.connect(self.error)
         worker.signals.finished.connect(lambda w=worker: self._worker_finished(w))
-        worker.signals.finished.connect(lambda: self.update(previewEnabled=True))
+        worker.signals.finished.connect(self._preview_finished)
         QThreadPool.globalInstance().start(worker)
+
+    def _preview_finished(self):
+        if not (self._reject_pending or self._applying or self._completed):
+            self.update(previewEnabled=True, controlsEnabled=True, previewText='选择时间后点击“预览”')
 
     def _preview_ready(self, path):
         if self._apply_cancel.is_set():
@@ -121,12 +130,24 @@ class CoverSession(DialogSession):
         self._applying = False
         self._completed = True
         self.preview_path.unlink(missing_ok=True)
-        self.update(message=result.message, completed=True, explorerNeedsSupport=result.explorer_status is not ExplorerCoverStatus.MATCHED)
+        self.media_path = result.file_path
+        mismatch = result.explorer_status == ExplorerCoverStatus.NOT_USED
+        preview = self.images.add(result.explorer_preview) if mismatch and result.explorer_preview else ''
+        self.update(message=result.message, completed=True, explorerPreview=preview,
+                    icaros=result.icaros.value,
+                    explorerNeedsSupport=result.icaros == IcarosStatus.NONE and result.explorer_status in {
+                        ExplorerCoverStatus.NOT_USED, ExplorerCoverStatus.UNAVAILABLE})
         self.thumbnail_set.emit(result)
 
     @Slot()
+    def revealFile(self):
+        if self._completed:
+            self.reveal_requested.emit(str(self.media_path))
+
+    @Slot()
     def openExplorerSupport(self):
-        QDesktopServices.openUrl(QUrl('https://github.com/Xanashi/Icaros#installationactivation'))
+        if self._state['explorerNeedsSupport']:
+            QDesktopServices.openUrl(QUrl('https://github.com/Xanashi/Icaros#installationactivation'))
 
     def _cover_failed(self, error):
         self._applying = False
