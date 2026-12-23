@@ -3,23 +3,27 @@
 from __future__ import annotations
 
 
-ERROR_PRESENTATION = {
-    'NO_DOWNLOADABLE_MEDIA': ('media.no_downloadable.title', 'media.no_downloadable.body', ()),
-    'CONTENT_UNAVAILABLE': ('media.unavailable.title', 'media.unavailable.body', ()),
+COOKIE_ERRORS = {
     'COOKIE_INVALID': ('error.cookie_invalid.title', 'error.cookie_invalid.body',
                        ('OPEN_COOKIE_MANAGER', 'REPARSE')),
-    'NO_VIDEO': ('error.no_video.title', 'error.no_video.body', ()),
-    'forbidden': ('error.forbidden.title', 'error.forbidden.body', ()),
     'COOKIE_REQUIRED': ('error.cookie_required.title', 'error.cookie_required.body',
                         ('OPEN_COOKIE_MANAGER', 'REPARSE')),
     'AUTH_REQUIRED': ('error.auth_required.title', 'error.auth_required.body',
                       ('OPEN_COOKIE_MANAGER', 'REPARSE')),
-    'COOKIE_DECRYPT_FAILED': ('error.auth_required.title', 'error.auth_required.body',
+    'COOKIE_DECRYPT_FAILED': ('error.cookie_decrypt.title', 'error.cookie_decrypt.body',
                               ('OPEN_COOKIE_MANAGER', 'REPARSE')),
-    'BROWSER_COOKIE_READ_FAILED': ('error.auth_required.title', 'error.auth_required.body',
+    'BROWSER_COOKIE_READ_FAILED': ('error.cookie_read.title', 'download.cookie_read_hint',
                                    ('OPEN_COOKIE_MANAGER', 'REPARSE')),
     'BROWSER_PROFILE_LOCKED': ('error.browser_locked.title', 'error.browser_locked.body',
                                ('RETRY', 'OPEN_COOKIE_MANAGER')),
+}
+
+ERROR_PRESENTATION = {
+    **COOKIE_ERRORS,
+    'NO_DOWNLOADABLE_MEDIA': ('media.no_downloadable.title', 'media.no_downloadable.body', ()),
+    'CONTENT_UNAVAILABLE': ('media.unavailable.title', 'media.unavailable.body', ()),
+    'NO_VIDEO': ('error.no_video.title', 'error.no_video.body', ()),
+    'forbidden': ('error.forbidden.title', 'error.forbidden.body', ()),
     'format_unavailable': ('error.format_stale.title', 'error.format_stale.body', ('REPARSE',)),
     'FORMAT_UNAVAILABLE': ('error.format_stale.title', 'error.format_stale.body', ('REPARSE',)),
     'NETWORK_ERROR': ('error.network.title', 'error.network.body', ('RETRY',)),

@@ -90,7 +90,7 @@ def classify_auth_metadata_error(error, *, auth_state, cookie_matched=False, sit
     """Refine an extraction failure using independently observed auth evidence."""
     text = ' '.join(str(item) for item in _exception_chain(error)).lower()
     if cookie_matched and site == 'X' and any(re.search(pattern, text) for pattern in X_AUTH_INVALID_PATTERNS):
-        return 'COOKIE_INVALID', f'{site} 的 Cookie 已失效，请重新登录浏览器或更新 Cookie 配置后再试。', AuthState.INVALID
+        return 'COOKIE_INVALID', f'{site} 的 Cookie 已失效，请在浏览器中重新登录或更新配置。', AuthState.INVALID
     code, message = classify_metadata_error(error)
     stale = bool(re.search(r'fresh\s+cookies?[^.\n]{0,100}(?:needed|required)|'
                           r'cookies? (?:have |has |are |is )?(?:expired|no longer valid)|'
@@ -98,7 +98,7 @@ def classify_auth_metadata_error(error, *, auth_state, cookie_matched=False, sit
     no_video = 'no video could be found in this tweet' in text
     if cookie_matched and (stale or auth_state is AuthState.INVALID and
                            (code in {'COOKIE_REQUIRED', 'AUTH_REQUIRED', 'NO_DOWNLOADABLE_MEDIA'} or site == 'X' and no_video)):
-        return 'COOKIE_INVALID', f'{site} 的 Cookie 已失效，请重新登录浏览器或更新 Cookie 配置后再试。', AuthState.INVALID
+        return 'COOKIE_INVALID', f'{site} 的 Cookie 已失效，请在浏览器中重新登录或更新配置。', AuthState.INVALID
     if code == 'NO_DOWNLOADABLE_MEDIA' and auth_state is AuthState.INVALID:
         return 'TEMPORARY_EXTRACTOR_ERROR', '解析器暂时无法获取媒体信息，请重试或更新 yt-dlp。', auth_state
     return code, message, auth_state

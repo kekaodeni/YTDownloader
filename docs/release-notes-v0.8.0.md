@@ -5,7 +5,7 @@
 - **Find downloads faster.** Press Ctrl+F in History to search by title, file name, site, playlist, quality or date. Combine terms with spaces. Bulk actions apply to eligible results in the current view.
 - **Save covers and subtitles together.** Select one or both in Toolbox and save them to the same folder without downloading the video.
 - **Check MKV covers in File Explorer.** After embedding a frame, YTDownloader checks the thumbnail Windows returns. Optional Icaros 3.3.6 support is downloaded only with your approval. Installation requires administrator permission. You can check, repair or restore your account’s settings without changing the default player.
-- **See clearer status messages.** Bilibili login warnings now distinguish guest access from successful parsing. Update checks can use the official release index when GitHub limits API requests.
+- **See clearer status messages.** Bilibili login warnings now distinguish guest access from successful parsing. Cookie alerts distinguish expired sessions from read and decryption errors and offer the next step for each. Update checks can use the official release index when GitHub limits API requests.
 - **Enjoy a steadier interface.** Settings and Toolbox use tabs. Menus, dropdowns, focus outlines, the first download transition and the exit prompt for unfinished tasks have been refined.
 
 ## Install or upgrade
@@ -24,7 +24,7 @@ The ZIP includes yt-dlp, Deno and FFmpeg. Icaros is optional. The app verifies s
 - **更快找到下载记录。** 在历史记录按 Ctrl+F，可按标题、文件名、站点、播放列表、画质或日期搜索。多个关键词用空格分隔。批量操作只影响当前视图中符合条件的结果。
 - **封面与字幕一起保存。** 在工具箱中单选或同时勾选两项，保存到同一目录，无需下载视频。
 - **验证资源管理器中的 MKV 封面。** 写入视频帧后，软件会检查 Windows 实际返回的缩略图。可选的 Icaros 3.3.6 仅在你确认后下载，安装需要管理员授权。可检查、修复或恢复当前账户的设置，默认播放器保持不变。
-- **登录和更新提示更清楚。** B 站登录失效时会明确提示游客权限，避免将解析成功误认为登录成功。GitHub API 限流时可通过官方发布列表继续检查更新。
+- **登录和更新提示更清楚。** B 站登录失效时会明确提示游客权限，避免将解析成功误认为登录成功。Cookie 提示会区分登录失效、读取失败和解密失败，并给出相应的处理建议。GitHub API 限流时可通过官方发布列表继续检查更新。
 - **界面与动效更平稳。** 设置和工具箱改用页签导航，优化菜单、下拉列表、输入框焦点、首次下载时的收起动画，以及有未完成任务时的退出提示。
 
 ## 安装或升级

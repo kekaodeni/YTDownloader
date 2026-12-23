@@ -8,6 +8,7 @@ from PySide6.QtGui import QGuiApplication
 
 from yt_downloader import __version__
 from yt_downloader.core.formatting import format_bytes, format_speed, format_eta
+from yt_downloader.services.error_actions import COOKIE_ERRORS
 from yt_downloader.services.error_report_service import redact_sensitive
 from yt_downloader.ui.quick_state import ViewState, RowModel
 from yt_downloader.updates.models import UpdateCapability, UpdateState
@@ -234,8 +235,9 @@ class ErrorSession(DialogSession):
     def __init__(self, error, report, parent, *, title_text='下载失败', retry_callback=None,
                  actions=(), action_callbacks=None):
         no_media = error.code == 'NO_DOWNLOADABLE_MEDIA'
+        diagnostic = redact_sensitive(error.technical_message).strip()
         super().__init__(parent.dialogs, kind='empty_media' if no_media else 'error', title=title_text, modal=True,
-                         details=redact_sensitive(error.technical_message).strip() or error.code,
+                         cookieError=error.code in COOKIE_ERRORS, details=diagnostic or error.code,
                          hasRetry=retry_callback is not None and not no_media)
         self.error = error
         self._title_source = title_text
@@ -258,7 +260,10 @@ class ErrorSession(DialogSession):
             site = self.error.context.cookie_site
             if site in {'Bilibili', 'Douyin'}:
                 site = self._translator.text('cookie.site_bilibili' if site == 'Bilibili' else 'cookie.site_douyin')
-            message = self._translator.text(self.error.body_message_id, {'site': site}) if self.error.body_message_id else self._translator.sourceText(self._message_source)
+            body_id = self.error.body_message_id
+            if body_id == 'error.cookie_invalid.body' and not site:
+                body_id = 'download.cookie_login_hint'
+            message = self._translator.text(body_id, {'site': site}) if body_id else self._translator.sourceText(self._message_source)
             if self.error.code == 'NO_DOWNLOADABLE_MEDIA':
                 from yt_downloader.services.cookie_service import cookie_site_domain
                 title = self._translator.text(self.error.title_message_id or 'media.no_downloadable.title')

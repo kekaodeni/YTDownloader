@@ -1,13 +1,60 @@
 from PySide6.QtCore import QObject, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtQml import QQmlExpression
-from yt_downloader.core.errors import AppError
+from yt_downloader.core.errors import AppError, ErrorContext
+from yt_downloader.services.error_actions import COOKIE_ERRORS
 from yt_downloader.ui.quick_dialogs import ErrorSession
 from yt_downloader.ui.quick_dialogs import UpdateSession
 from yt_downloader.ui.localization import ACTION_TEXT, install_qt_zh_cn_translator
 from yt_downloader.updates.models import UpdateCapability, UpdateProgress, UpdateState
 from types import SimpleNamespace
 from conftest import run_frames, find_item, click_item
+
+
+def test_cookie_alerts_share_layout_and_keep_their_own_actions(quick_window, qapp):
+    window = quick_window
+    sites = {
+        'COOKIE_INVALID': 'X', 'COOKIE_REQUIRED': 'YouTube', 'AUTH_REQUIRED': 'Bilibili',
+        'COOKIE_DECRYPT_FAILED': 'Douyin', 'BROWSER_COOKIE_READ_FAILED': '',
+        'BROWSER_PROFILE_LOCKED': 'media.example.org',
+    }
+    assert COOKIE_ERRORS.keys() == sites.keys()
+    assert len({title for title, _, _ in COOKIE_ERRORS.values()}) == len(sites)
+    for index, (code, site) in enumerate(sites.items()):
+        window.i18n.setLanguage(('zh-CN', 'en-US', 'ru-RU')[index % 3])
+        window.theme.set_mode('dark' if index % 2 else 'light')
+        title, body, actions = COOKIE_ERRORS[code]
+        error = AppError(code, '', 'Offline diagnostic\n' * 40, ErrorContext(cookie_site=site), title, body)
+        calls = []
+        session = ErrorSession(error, 'report', window, actions=actions,
+                               action_callbacks={a: lambda a=a: calls.append(a) for a in actions})
+        session.show()
+        run_frames(qapp)
+        assert session.state['cookieError'] and session.state['title'] == window.i18n.text(title)
+        assert '{site}' not in session.state['message']
+        if code == 'COOKIE_INVALID':
+            assert site in session.state['message']
+        close = find_item(window, 'cookieErrorClose')
+        assert close.isVisible() and not find_item(window, 'dialogCancel').isVisible()
+        primary, secondary = [find_item(window, 'errorAction-' + a) for a in actions]
+        assert primary.x() > secondary.x() and primary.y() == secondary.y()
+        assert primary.width() == secondary.width()
+        assert max(primary.implicitWidth(), secondary.implicitWidth()) <= primary.width()
+        assert not find_item(window, 'errorCopyReport').isVisible()
+        if index == 0:
+            click_item(window, find_item(window, 'errorDetails'))
+            run_frames(qapp)
+            view = find_item(window, 'errorDetailsViewport')
+            assert view.property('contentHeight') > view.height() > 0
+            assert find_item(window, 'errorCopyReport').isVisible()
+            click_item(window, close)
+            assert calls == []
+        else:
+            click_item(window, primary)
+            assert calls == [actions[0]]
+        assert not session.state['open']
+        run_frames(qapp, 230)
+
 
 def test_all_application_dialog_actions_are_localized(quick_window,qapp):
     session = quick_window.dialogs.confirm('删除历史记录','只删除记录，文件会保留。','删除记录',lambda _:None)

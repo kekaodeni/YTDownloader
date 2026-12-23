@@ -9,6 +9,9 @@ Dialog {
     property var restoreFocus
     property bool detailsOpen: false
     readonly property bool isError: s.kind === "error" || s.kind === "empty_media"
+    readonly property bool cookieError: s.kind === "error" && !!s.cookieError
+    readonly property bool pairedActions: cookieError && (s.errorActions || []).length === 2
+    readonly property color warningTone: theme.state.dark ? "#F3BB69" : "#995400"
     readonly property bool isExit: s.kind === "confirm" && !!s.exitPrompt
     readonly property bool isCover: s.kind === "cover"
     readonly property bool isSupport: s.kind === "coverSupport"
@@ -32,25 +35,37 @@ Dialog {
     background: Rectangle { radius: 12; color: theme.state.elevated; border.color: theme.state.stroke }
     header: Item {
         implicitHeight: popup.isBrowserGuide ? guideHeader.implicitHeight + 36
-                      : popup.isExit ? heading.implicitHeight + 28
+                      : popup.isExit || popup.cookieError ? heading.implicitHeight + 28
                       : popup.isError || popup.isCover || popup.isSupport ? Math.max(72, heading.implicitHeight + 40) : 66
         Rectangle {
             visible: popup.isError || popup.isExit || popup.isCover || popup.isSupport
-            x: 24; y: popup.isExit ? 24 : 20; width: popup.isExit ? 42 : 36; height: width; radius: 10
-            color: Qt.alpha(theme.state.accent, .1)
+            x: 24; y: popup.isExit || popup.cookieError ? 24 : 20
+            width: popup.isExit || popup.cookieError ? 42 : 36; height: width; radius: 10
+            color: Qt.alpha(popup.cookieError ? popup.warningTone : theme.state.accent, .1)
             UiGlyph {
                 anchors.centerIn: parent
-                name: popup.isSupport ? "folder" : popup.isCover ? "image" : popup.isExit ? (popup.s.pausedOnly ? "pause" : "history") : "info"
-                size: popup.isExit ? 22 : 20
-                tint: theme.state.accent
+                name: popup.cookieError ? "account" : popup.isSupport ? "folder" : popup.isCover ? "image" : popup.isExit ? (popup.s.pausedOnly ? "pause" : "history") : "info"
+                size: popup.isExit || popup.cookieError ? 22 : 20
+                tint: popup.cookieError ? popup.warningTone : theme.state.accent
             }
+        }
+        UiButton {
+            id: errorClose; objectName: "cookieErrorClose"
+            visible: popup.pairedActions
+            anchors.right: parent.right; anchors.rightMargin: 14; y: 14
+            implicitHeight: 34; implicitWidth: 34; leftPadding: 0; rightPadding: 0
+            appearance: "quiet"; hint: i18n.messages["common.close"]
+            icon.source: assetsBase + "icons/dismiss_regular.svg"
+            icon.width: 22; icon.height: 22; icon.color: theme.state.secondary
+            enabled: popup.s.closeEnabled; onClicked: popup.session.reject()
         }
         UiText {
             id: heading; objectName: "dialogTitle"; visible: !popup.isBrowserGuide
             anchors.left: parent.left; anchors.right: parent.right; anchors.margins: 24
             anchors.verticalCenter: parent.verticalCenter
-            anchors.leftMargin: popup.isExit ? 80 : popup.isError || popup.isCover || popup.isSupport ? 72 : 24
-            anchors.verticalCenterOffset: popup.isExit ? 8 : popup.compact ? 3 : 0
+            anchors.leftMargin: popup.isExit || popup.cookieError ? 80 : popup.isError || popup.isCover || popup.isSupport ? 72 : 24
+            anchors.rightMargin: popup.pairedActions ? 56 : 24
+            anchors.verticalCenterOffset: popup.isExit || popup.cookieError ? 8 : popup.compact ? 3 : 0
             wrapMode: popup.isError || popup.isExit || popup.isCover || popup.isSupport ? Text.Wrap : Text.NoWrap
             text: popup.isSupport ? i18n.messages["cover.explorer_support"] : popup.s.title
             role: "SectionTitle"; elide: Text.ElideRight
@@ -77,7 +92,11 @@ Dialog {
         Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: theme.state.stroke; visible: popup.isBrowserGuide }
     }
     Overlay.modal: UiDimmer { }
-    function focusClose() { if (isBrowserGuide) guideClose.forceActiveFocus(); else cancelAction.forceActiveFocus() }
+    function focusClose() {
+        if (isBrowserGuide) guideClose.forceActiveFocus()
+        else if (pairedActions) errorClose.forceActiveFocus()
+        else cancelAction.forceActiveFocus()
+    }
     onOpened: focusClose()
     onClosed: {
         if (isBrowserGuide && s.open) session.reject()
@@ -131,7 +150,8 @@ Dialog {
                 id: dialogMessage
                 objectName: "dialogMessage"; visible: !popup.isBrowserGuide && !popup.isSupport
                 Layout.fillWidth: true; Layout.minimumWidth: 0
-                Layout.leftMargin: popup.isExit ? 56 : 0
+                Layout.leftMargin: popup.isExit || popup.cookieError ? 56 : 0
+                Layout.rightMargin: popup.cookieError ? 8 : 0
                 lineHeight: popup.compact ? 1.25 : 1
                 text: popup.s.message; wrapMode: Text.Wrap; color: theme.state.secondary
             }
@@ -151,15 +171,26 @@ Dialog {
                     viewport.contentItem.contentY = viewport.contentItem.originY
                 }
             } } }
-            ColumnLayout {
-                Layout.fillWidth: true; visible: popup.s.kind === "error"; spacing: 12
-                Flow {
-                    Layout.fillWidth: true; spacing: 8
+            Rectangle {
+                id: diagnostics
+                Layout.fillWidth: true; Layout.minimumWidth: 0
+                visible: popup.s.kind === "error" && !!popup.s.details
+                property real reveal: popup.detailsOpen ? 1 : 0
+                Behavior on reveal { NumberAnimation { duration: motion.geometry; easing.type: motion.easing } }
+                readonly property real detailHeight: Math.min(160, Math.max(46, errorText.implicitHeight + 24))
+                implicitHeight: detailRow.height + detailHeight * reveal
+                radius: 8; color: theme.state.subtle; clip: true
+                Item {
+                    id: detailRow
+                    width: parent.width; height: 40
                     UiButton {
                         id: details
                         objectName: "errorDetails"
+                        width: parent.width - (copyReport.visible ? copyReport.width + 6 : 0)
+                        height: parent.height
                         text: popup.detailsOpen ? i18n.messages["error.hide_details"] : i18n.messages["error.details"]
-                        appearance: "quiet"; leftPadding: 6; rightPadding: 10
+                        appearance: "quiet"; leftPadding: 12; rightPadding: 10
+                        palette.buttonText: hovered || visualFocus ? theme.state.accent : theme.state.secondary
                         contentItem: RowLayout {
                             spacing: 8
                             Image {
@@ -168,31 +199,37 @@ Dialog {
                                 rotation: popup.detailsOpen ? 180 : 0
                                 Behavior on rotation { NumberAnimation { duration: motion.fast; easing.type: motion.easing } }
                             }
-                            UiText { text: details.text; color: details.palette.buttonText; role: "Button" }
+                            UiText {
+                                Layout.fillWidth: true; Layout.minimumWidth: 0
+                                text: details.text; color: details.palette.buttonText
+                                role: "Secondary"; elide: Text.ElideRight
+                            }
                         }
                         onClicked: popup.detailsOpen = !popup.detailsOpen
                     }
-                    Item {
-                        visible: popup.detailsOpen; height: 1
-                        width: Math.max(0, parent.width - details.width - copyReport.width - 2 * parent.spacing)
-                    }
                     UiButton {
                         id: copyReport; objectName: "errorCopyReport"
-                        visible: popup.detailsOpen; text: i18n.messages["error.copy_report"]
-                        icon.source: assetsBase + "icons/copy_regular.svg"; icon.width: 16; icon.height: 16
-                        onClicked: popup.session.copyReport()
+                        anchors.right: parent.right; anchors.rightMargin: 4; anchors.verticalCenter: parent.verticalCenter
+                        width: 32; height: 32; leftPadding: 0; rightPadding: 0
+                        visible: popup.detailsOpen; opacity: diagnostics.reveal
+                        appearance: "quiet"; display: AbstractButton.IconOnly
+                        text: i18n.messages["error.copy_report"]; hint: text
+                        icon.source: assetsBase + (copied.running ? "icons/check_regular.svg" : "icons/copy_regular.svg")
+                        icon.width: 16; icon.height: 16
+                        icon.color: copied.running ? theme.state.success : theme.state.accent
+                        onClicked: { popup.session.copyReport(); copied.restart() }
+                        Timer { id: copied; interval: 1500 }
                     }
                 }
                 Rectangle {
-                    radius: 8; color: theme.state.subtle; clip: true
-                    Layout.fillWidth: true; Layout.minimumWidth: 0
-                    Layout.preferredHeight: popup.detailsOpen ? Math.min(180, Math.max(46, errorText.implicitHeight + 24)) : 0
-                    Layout.minimumHeight: 0
-                    opacity: popup.detailsOpen ? 1 : 0
+                    x: 12; y: detailRow.height; width: parent.width - 24; height: 1
+                    color: theme.state.stroke; opacity: diagnostics.reveal
+                }
+                Item {
+                    y: detailRow.height; width: parent.width; height: diagnostics.detailHeight
+                    opacity: diagnostics.reveal
                     enabled: popup.detailsOpen
-                    visible: popup.detailsOpen || opacity > 0
-                    Behavior on Layout.preferredHeight { NumberAnimation { duration: motion.geometry; easing.type: motion.easing } }
-                    Behavior on opacity { NumberAnimation { duration: motion.standard } }
+                    visible: opacity > 0
                     // Keep the text at its natural height even while the viewport animates from zero.
                     UiScroll {
                         id: detailsView; objectName: "errorDetailsViewport"
@@ -205,7 +242,7 @@ Dialog {
                             x: 12; y: 12; width: Math.max(1, detailsView.width - 12 - detailsView.contentInsetRight)
                             text: popup.s.details || ""; textFormat: TextEdit.PlainText
                             readOnly: true; selectByMouse: true; wrapMode: TextEdit.Wrap
-                            color: theme.state.text; selectionColor: theme.state.selection; selectedTextColor: theme.state.text
+                            color: theme.state.secondary; selectionColor: theme.state.selection; selectedTextColor: theme.state.text
                             font.family: theme.fontFamily("Caption", text); font.pointSize: theme.fontSize("Caption")
                             font.weight: theme.fontWeight("Caption")
                         }
@@ -286,6 +323,7 @@ Dialog {
                     required property var modelData
                     objectName: "errorAction-" + modelData.id
                     implicitWidth: Math.max(96, implicitContentWidth + leftPadding + rightPadding)
+                    width: popup.pairedActions ? actions.buttonWidth : implicitWidth
                     text: modelData.label
                     appearance: modelData.primary ? "primary" : "normal"
                     onClicked: popup.session.runAction(modelData.id)
@@ -321,6 +359,7 @@ Dialog {
             UiButton { objectName: "cookieSave"; text: i18n.messages["common.save"]; appearance: "primary"; visible: popup.s.kind === "cookie"; onClicked: popup.session.save() }
             UiButton {
                 id: cancelAction; objectName: "dialogCancel"
+                visible: !popup.pairedActions
                 width: popup.isExit ? actions.exitWidth : popup.isRemoval ? actions.buttonWidth : popup.isError ? Math.max(96, implicitWidth) : implicitWidth
                 leftPadding: popup.isRemoval ? 26 : 14; rightPadding: leftPadding
                 text: popup.isSupport && !popup.support.outcome
