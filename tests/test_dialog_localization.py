@@ -1,5 +1,6 @@
 from PySide6.QtCore import QObject, Qt
 from PySide6.QtTest import QTest
+from PySide6.QtQml import QQmlExpression
 from yt_downloader.core.errors import AppError
 from yt_downloader.ui.quick_dialogs import ErrorSession
 from yt_downloader.ui.quick_dialogs import UpdateSession
@@ -18,6 +19,20 @@ def test_all_application_dialog_actions_are_localized(quick_window,qapp):
     assert {'取消','删除记录'} <= labels
     assert labels.isdisjoint({'Cancel','OK','Delete','Close'})
     session.reject()
+
+def test_confirm_uses_delete_icon_only_for_removal(quick_window, qapp):
+    answers = []
+    for removal, label in ((True, '删除记录'), (False, '继续')):
+        session = quick_window.dialogs.confirm('确认', '确定？', label, answers.append, removal=removal)
+        run_frames(qapp, 350)
+        button = find_item(quick_window, 'confirmAccept')
+        source, undefined = QQmlExpression(quick_window.engine.rootContext(), button, 'icon.source.toString()').evaluate()
+        assert button.isVisible() and not undefined
+        assert source.endswith('/icons/delete_regular.svg') if removal else not source
+        session.reject()
+        run_frames(qapp, 300)
+    assert answers == [False, False]
+
 
 def test_action_map_covers_required_dialog_verbs():
     assert ACTION_TEXT == {'cancel':'取消','ok':'确定','close':'关闭','retry':'重试','open':'打开','delete':'删除'}
@@ -94,3 +109,28 @@ def test_update_dialog_dynamic_progress_retranslates_live(quick_window, qapp):
     assert session.state['title'] == 'Обновление YT Downloader 0.6.0'
     assert session.state['notes'] == '原始中文发布说明'
     session.reject()
+
+
+def test_parse_error_actions_and_history_removal_layout(quick_window, qapp):
+    window = quick_window
+    actions = []
+    error = ErrorSession(AppError('login', '登录已失效', 'detail'), 'report', window,
+                         title_text='解析失败', actions=['OPEN_COOKIE_MANAGER', 'REPARSE'],
+                         action_callbacks={'OPEN_COOKIE_MANAGER': lambda: actions.append('manage')})
+    error.show()
+    run_frames(qapp)
+    manage = find_item(window, 'errorAction-OPEN_COOKIE_MANAGER')
+    reparse = find_item(window, 'errorAction-REPARSE')
+    assert manage.property('appearance') == 'primary' and manage.x() > reparse.x()
+    assert not find_item(window, 'errorCopyReport').isVisible()
+    click_item(window, manage)
+    run_frames(qapp)
+    assert actions == ['manage']
+    window.dialogs.confirm('删除历史记录？', '已下载的文件会保留。', '删除', actions.append, removal=True)
+    run_frames(qapp)
+    accept = find_item(window, 'confirmAccept')
+    cancel = find_item(window, 'dialogCancel')
+    assert accept.width() == cancel.width() and accept.height() == cancel.height()
+    assert accept.x() > cancel.x() and accept.y() == cancel.y()
+    click_item(window, cancel)
+    assert actions == ['manage', False]

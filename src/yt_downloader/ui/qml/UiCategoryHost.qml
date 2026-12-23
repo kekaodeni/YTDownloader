@@ -11,6 +11,8 @@ Item {
     opacity: current ? 1 : 0
     visible: current || opacity > 0.001
     enabled: current
+    // Fade the composed surface so controls do not show through each other.
+    layer.enabled: visible && opacity < 1
     z: current ? 1 : 0
     Rectangle { anchors.fill: parent; color: root.backgroundColor; z: -1 }
     transform: Translate {

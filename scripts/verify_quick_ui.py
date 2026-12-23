@@ -72,16 +72,19 @@ def main():
             window.theme.set_mode(theme)
             for width, height in ((1200, 800), (820, 650), (500, 560)):
                 window.root.resize(width, height)
-                for index, name in enumerate(('download', 'history', 'settings', 'about')):
+                for index, name in enumerate(('download', 'history', 'toolbox', 'settings', 'about')):
                     window._select_page(index)
                     if index == 0:
+                        window.download_page.setPanelOpen(True)
                         window.scroll_download_to_top()
+                    elif index == 3:
+                        window.settings_page.selectCategory(0)
                     window.root.raise_()
                     window.root.requestActivate()
                     window.root.update()
                     yield 400
                     for attempt in range(20):
-                        host = window.root.findChild(QObject, f'pageHost-{index}')
+                        host = window.root.findChild(QObject, f'pageHost-{min(index, 3)}')
                         if host.opacity() >= .999:
                             break
                         window.root.update()

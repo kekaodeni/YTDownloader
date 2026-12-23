@@ -32,26 +32,42 @@ class QuickTheme(ViewState):
             + _KOREAN_CANDIDATES + _LATIN_CANDIDATES + _NUMERIC_CANDIDATES
         )
         self.typography = TypographyManager(resolve_font_families(semantic_families))
-        app.styleHints().colorSchemeChanged.connect(lambda _: self._apply() if self.mode == 'system' else None)
+        self._hints = app.styleHints()
+        self._accessibility = self._hints.accessibility()
+        self._hints.colorSchemeChanged.connect(self._system_scheme_changed)
         self._apply()
+
+    @Slot()
+    def _system_scheme_changed(self):
+        if self.mode == 'system':
+            self._apply()
 
     @Slot(str)
     def set_mode(self, mode):
+        # Qt's Windows plugin also repaints native caption buttons. Keep its
+        # application-local preference in sync and release it in system mode.
         self.mode = mode
+        if self.app.platformName() == 'windows':
+            if mode == 'system' or self._accessibility.contrastPreference() == Qt.ContrastPreference.HighContrast:
+                self._hints.unsetColorScheme()
+            else:
+                self._hints.setColorScheme(Qt.ColorScheme.Dark if mode == 'dark' else Qt.ColorScheme.Light)
         self._apply()
 
     def _apply(self):
-        dark = self.mode == 'dark' or (self.mode == 'system' and self.app.styleHints().colorScheme() is Qt.ColorScheme.Dark)
+        dark = self.mode == 'dark' or (self.mode == 'system' and self._hints.colorScheme() is Qt.ColorScheme.Dark)
         self.resolved_mode = 'dark' if dark else 'light'
-        colors = dict(dark=dark, canvas='#171A20' if dark else '#F4F6F9',
-                      sidebar='#1D2027' if dark else '#EBEEF3', surface='#22262E' if dark else '#FFFFFF',
-                      elevated='#2A2F39' if dark else '#FFFFFF', subtle='#2D323C' if dark else '#F0F3F8',
-                      text='#EDF0F6' if dark else '#1C2433', secondary='#B3BBCB' if dark else '#58657A',
-                      muted='#9AA5B7' if dark else '#657188', disabled='#737D8D' if dark else '#8792A3',
-                      stroke='#3D4553' if dark else '#DCE2EB', accent='#79B8FF' if dark else '#1768CE',
-                      accentHover='#98C9FF' if dark else '#2377DD', onAccent='#10253F' if dark else '#FFFFFF',
-                      selection='#293E59' if dark else '#DDEBFD', danger='#FF9FA8' if dark else '#B5293D',
-                      success='#8DDBB0' if dark else '#23744B')
+        colors = dict(
+            dark=dark, canvas='#1C1E22' if dark else '#F6F8FC',
+            sidebar='#191D25' if dark else '#E8EFF9', surface='#26292F' if dark else '#FFFFFF',
+            elevated='#30343C' if dark else '#FFFFFF', subtle='#353A44' if dark else '#EBF0F7',
+            text='#F3F5FA' if dark else '#172238', secondary='#C0C9D7' if dark else '#4C5D73',
+            muted='#ABB6C6' if dark else '#596B83', disabled='#9199A9' if dark else '#748196',
+            stroke='#3A3F48' if dark else '#E0E6EF', controlStroke='#525A67' if dark else '#D4DBE6',
+            accent='#7CC6FF' if dark else '#0766CA', accentHover='#9DD6FF' if dark else '#095AB4',
+            onAccent='#072844' if dark else '#FFFFFF', selection='#223F60' if dark else '#E1EEFF',
+            navActive='#343D4D' if dark else '#FAFCFF', navEnd='#1B1C21' if dark else '#EFF1F7',
+            danger='#FF9EA4' if dark else '#B4233B', success='#74DDB1' if dark else '#12734D')
         # Native file pickers and Qt accessibility use the same broad palette.
         palette = QPalette()
         for role, key in ((QPalette.ColorRole.Window, 'canvas'), (QPalette.ColorRole.Base, 'surface'),

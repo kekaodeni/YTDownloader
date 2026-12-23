@@ -1,6 +1,7 @@
 """Translate extractor dictionaries to the application's typed media contract."""
 import math
 from collections.abc import Mapping
+from urllib.parse import parse_qs
 
 from yt_downloader.core.formats import normalize_formats, normalize_audio_formats
 from yt_downloader.core.models import (Collection, CollectionQualityMode, MediaChapter, PlaylistEntry,
@@ -48,6 +49,37 @@ def _tracks(value, is_auto=False):
                  (_http_url(item.get('url')) or (isinstance(item.get('data'), str) and item['data'])))
 
 
+def _youtube_captions(value):
+    """Keep source ASR tracks, without yt-dlp's translated and -orig aliases.
+
+    A single target language may mix a real track and translations from
+    several other tracks. Filter individual URLs before grouping by language.
+    Preserve the native formats for the existing download/conversion selector.
+    """
+    if not isinstance(value, Mapping):
+        return ()
+    sources = {}
+    for language, items in value.items():
+        if not isinstance(items, list):
+            continue
+        code = str(language).removesuffix('-orig')
+        if not code:
+            continue
+        for item in items:
+            if not isinstance(item, Mapping):
+                continue
+            url = item.get('url')
+            if isinstance(url, str):
+                query = url.partition('#')[0].partition('?')[2]
+                if parse_qs(query).get('tlang'):
+                    continue
+            sources.setdefault(code, []).append(item)
+    unique = {}
+    for track in _tracks(sources, is_auto=True):
+        unique.setdefault((track.language, track.extension), track)
+    return tuple(unique.values())
+
+
 def _thumbnails(info):
     candidates = {}
     for item in info.get('thumbnails') or ():
@@ -81,6 +113,7 @@ def resolve_metadata(info, original_url, *, requested_url=None, detected_formats
         raise TypeError('yt-dlp returned non-mapping metadata')
     extractor = str(info.get('extractor') or '')
     extractor_key = str(info.get('extractor_key') or extractor)
+    youtube = 'youtube' in (extractor.casefold(), extractor_key.casefold())
     kind = info.get('_type')
     is_playlist = kind in {'playlist', 'multi_video'}
     duration = _number(info.get('duration'))
@@ -196,7 +229,8 @@ def resolve_metadata(info, original_url, *, requested_url=None, detected_formats
         webpage_url=webpage_url, media_type=media_type, uploader=str(info.get('uploader') or ''),
         upload_date=str(info['upload_date']) if info.get('upload_date') else None,
         description=str(info.get('description') or ''), subtitles=_tracks(info.get('subtitles')),
-        automatic_captions=_tracks(info.get('automatic_captions'), True), playlist=playlist,
+        automatic_captions=(_youtube_captions(info.get('automatic_captions')) if youtube else
+                            _tracks(info.get('automatic_captions'), True)), playlist=playlist,
         compatibility=download_compatibility,
         metadata_compatibility=metadata_compatibility,
         download_compatibility=download_compatibility,

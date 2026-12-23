@@ -148,7 +148,7 @@ class BrowserCompanionPresenter(ViewState):
                 else:
                     self._complete(browser, action, 'remove_cancelled')
             self.dialogs.confirm(self.translator.text('browser.remove'), self.translator.text('browser.remove_confirm'),
-                                 self.translator.text('browser.remove'), answer,
+                                 self.translator.text('browser.remove'), answer, removal=True,
                                  cancel=self.translator.text('common.cancel'))
         else:
             QTimer.singleShot(0, lambda: self._execute(browser, action))

@@ -2,10 +2,15 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
+from itertools import count
 from math import isfinite
 from pathlib import Path
 
-from PySide6.QtCore import QObject, Property, Signal, Slot
+from PySide6.QtCore import QObject, Property, Signal, Slot, QTimer
+
+from yt_downloader.services.download_options import match_subtitle_languages
+from yt_downloader.services.download_speed import DownloadSpeedEstimator
+from yt_downloader.services.cookie_service import cookie_site_domain
 
 from yt_downloader.core.errors import CancellationCleanupReport
 from yt_downloader.core.filename import sanitize_filename
@@ -32,7 +37,45 @@ class TaskPresentation:
     last_percent: int | None = None
     values: dict = field(default_factory=dict)
 
+    meter: DownloadSpeedEstimator = field(default_factory=DownloadSpeedEstimator)
+    latest: DownloadProgress | None = None
+    rate_at: float = float('-inf')
+    eta_at: float = float('-inf')
+    displayed_speed: float | None = None
+
+    def refresh_metrics(self, *, new_sample=False):
+        p = self.latest
+        if p is None:
+            return
+        now = self.meter.clock()
+        speed = self.meter.sample(p.downloaded_bytes if new_sample else None,
+                                  initial_rate=p.speed if new_sample else None)
+        stalled = now - self.meter.last_increase
+        if now - self.rate_at >= .25 or speed == 0:
+            self.displayed_speed = speed
+            self.values.update(speed=format_speed(speed), calculating=speed is None)
+            self.rate_at = now
+        if now - self.eta_at < 1 and stalled < 2:
+            return
+        # The displayed rate is already smoothed. Averaging its reciprocal
+        # again gives disproportionate weight to slow start-up samples.
+        eta = None
+        if stalled < 2:
+            if p.total_bytes and not p.total_is_estimate and p.downloaded_bytes is not None:
+                if self.displayed_speed and self.meter.has_measurement:
+                    eta = max(0, p.total_bytes - p.downloaded_bytes) / self.displayed_speed
+            else:
+                # Use the provider's time estimate for sections and fragments.
+                eta = p.eta
+        self.eta_at = now if stalled < 2 else float('-inf')
+        text = format_eta(eta if eta is not None and isfinite(eta) else None)
+        self.values.update(etaTime=text, eta=f'剩余 {text}')
+
     def progress(self, progress: DownloadProgress):
+        if self.latest is not None and self.latest.status != progress.status:
+            self.meter = DownloadSpeedEstimator(clock=self.meter.clock)
+            self.rate_at = self.eta_at = float('-inf')
+            self.displayed_speed = self.latest = None
         self.status = progress.status
         stopping = progress.status in {TaskStatus.CANCELLING, TaskStatus.CANCELLED, TaskStatus.FAILED}
         held = progress.status in {TaskStatus.PAUSING, TaskStatus.PAUSED, TaskStatus.RESUMING}
@@ -41,9 +84,7 @@ class TaskPresentation:
         values.update(status=progress.status.value, statusKey=TASK_STATUS_MESSAGE_IDS[progress.status],
                       statusText=STATUS_TEXT[progress.status],
                       indeterminate=not stopping and not held and progress.percent is None,
-                      speed='—' if stopping or held else format_speed(progress.speed),
-                      eta='剩余 —' if stopping or held else f'剩余 {format_eta(progress.eta)}',
-                      etaTime='—' if stopping or held else format_eta(progress.eta), etaTemplate='task.eta',
+                      live=downloading, etaTemplate='task.eta',
                       sizeTemplate='task.size',
                       retry=progress.status is TaskStatus.FAILED,
                       stopping=stopping or held,
@@ -51,7 +92,9 @@ class TaskPresentation:
                       pauseEnabled=downloading, resumeEnabled=progress.status is TaskStatus.PAUSED,
                       pauseText='继续' if progress.status is TaskStatus.PAUSED else '正在暂停…' if progress.status is TaskStatus.PAUSING else '正在继续…' if progress.status is TaskStatus.RESUMING else '暂停')
         if not stopping and not held and progress.percent is not None:
-            self.last_percent = round(progress.percent)
+            values['progressValue'] = min(99 if downloading else 100, max(0, progress.percent))
+            self.last_percent = round(values['progressValue'])
+        values.setdefault('progressValue', 0.0)
         values['percent'] = self.last_percent or 0
         values['percentText'] = f'{self.last_percent}%' if self.last_percent is not None and (stopping or held or progress.percent is not None) else '—%'
         if progress.resolved_quality:
@@ -65,6 +108,11 @@ class TaskPresentation:
                           sizeTotal=format_bytes(progress.total_bytes),
                           sizeEstimated=bool(progress.total_is_estimate and progress.total_bytes is not None))
         self.values = values
+        if downloading:
+            self.latest = progress
+            self.refresh_metrics(new_sample=True)
+        else:
+            values.update(speed='—', calculating=False, eta='剩余 —', etaTime='—')
 
 
 class DownloadPresenter(ViewState):
@@ -78,9 +126,11 @@ class DownloadPresenter(ViewState):
     open_file_requested = Signal(str)
     open_folder_requested = Signal(str)
     remove_requested = Signal(str)
-    taskRemoving = Signal(str)
     taskRowsChanging = Signal()
+    taskCountChanged = Signal()
     retry_requested = Signal(str)
+    redownload_requested = Signal(object)
+    copy_link_requested = Signal(str)
     browse_requested = Signal()
     cookie_enabled_changed = Signal(bool)
 
@@ -89,7 +139,7 @@ class DownloadPresenter(ViewState):
             from yt_downloader.ui.localization import Translator
             translator = Translator('zh-CN', parent)
         super().__init__(parent, url='', filename='', directory=directory, ready=False,
-                         busy=False, cancelling=False, parseText='解析', parseHint='',
+                         panelOpen=False, thumbnailPending=False, parseOutcome='', busy=False, cancelling=False, parseText='解析', parseHint='',
                          clipboardHint='', title='', meta='', thumbnail='', formats=[],
                          formatIndex=0, qualityAuto=True, technical='', compatibilityHint='', mediaHint='',
                          mediaMode='video_audio', audioCodec='original', audioQuality='original',
@@ -111,6 +161,7 @@ class DownloadPresenter(ViewState):
                          archiveDuplicate=False, archiveStatus='', archiveDetail='',
                          collectionSelectableCount=0, collectionSelectState=0, skippedDownloadedCount=0,
                          collectionVisibleSelectableCount=0, collectionFilter='all',
+                         taskSelecting=False, selectedTaskIds=[], removableTaskCount=0,
                          cookieEnabled=False, cookieHint='', cookieAuthStatus='',
                          cookieAuthWarning='', cookieAuthInvalid=False, cookieAuthSeverity='')
         self._translator = translator
@@ -134,13 +185,17 @@ class DownloadPresenter(ViewState):
         self._terminal_task_ids: set[str] = set()
         self._batches: dict[str, tuple[str, ...]] = {}
         self._retired_batch_cards: dict[str, TaskPresentation] = {}
-        self._collapsed_batches: set[str] = set()
+        self._summary_expanded: dict[str, bool] = {}
         self._dismissed_batches: set[str] = set()
-        self._summary_id = ''
-        self._summary_expanded = False
         self._default_directory = directory
         self._directory_overridden = False
         self._tasks = RowModel(self)
+        self._task_order = count()
+        self._tasks.countChanged.connect(self.taskCountChanged)
+        self._measuring = set()
+        self._metrics_timer = QTimer(self)
+        self._metrics_timer.setInterval(250)
+        self._metrics_timer.timeout.connect(self._tick_metrics)
         self._entries = RowModel(self)
         from yt_downloader.ui.collection_filter import CollectionFilter
         self._filtered_entries = CollectionFilter(self._entries, self)
@@ -312,6 +367,14 @@ class DownloadPresenter(ViewState):
                                 else 'download.cookie_unknown_unused', '',
                                 'success' if cookie_used and parse_succeeded else 'neutral'),
         }[state]
+        # Bilibili issues visitor cookies even when the browser is signed out.
+        # Public playback is not evidence that the session check succeeded.
+        url = self._state['url'] or (self.video.url if self.video else '')
+        if cookie_site_domain(url) == 'bilibili.com':
+            if state is AuthState.UNKNOWN:
+                key, severity = 'download.cookie_unknown_unused', 'neutral'
+            elif state is AuthState.INVALID and parse_succeeded:
+                warning = 'download.bilibili_guest_hint'
         self._set_cookie_status(key, {'site': self._cookie_site_name()}, warning_key=warning,
                                 invalid=state is AuthState.INVALID, severity=severity)
 
@@ -355,7 +418,7 @@ class DownloadPresenter(ViewState):
         self._entries.replace([])
         self._set_cookie_status()
         self._set_text('meta', None)
-        self.update(ready=False, title='', formats=[], technical='', collection=False, playlist=False,
+        self.update(ready=False, panelOpen=False, thumbnailPending=False, title='', formats=[], technical='', collection=False, playlist=False,
                     archiveDuplicate=False, archiveStatus='', archiveDetail='',
                     selectedCount=0, playlistCount=0, collectionSelectableCount=0,
                     collectionSelectState=0)
@@ -374,6 +437,11 @@ class DownloadPresenter(ViewState):
     @Property(QObject, constant=True)
     def tasks(self):
         return self._tasks
+
+    @Property(int, notify=taskCountChanged)
+    def taskCount(self):
+        # A summary is one row, but still represents several individual jobs.
+        return len(self.cards)
 
     @Property(QObject, constant=True)
     def entries(self):
@@ -511,6 +579,7 @@ class DownloadPresenter(ViewState):
         if name == 'directory':
             self._directory_overridden = True
         if name == 'url':
+            self.update(parseOutcome='')
             self._invalidate_media()
         self.update(**{name: value})
         if name == 'url':
@@ -602,12 +671,14 @@ class DownloadPresenter(ViewState):
             self._set_cookie_status()
             self._refresh_cookie_hint()
         if state is ParseState.RUNNING:
+            if self._state["taskSelecting"]:
+                self.selectTasks(False)
             self.video = None
-            self.update(ready=False, thumbnail='')
+            self.update(ready=False, panelOpen=False, thumbnailPending=False, thumbnail='')
             self._subtitle_state(reset_selection=True)
         busy = state in {ParseState.RUNNING, ParseState.SLOW, ParseState.CANCELLING}
         cancelling = state is ParseState.CANCELLING
-        self.update(busy=busy, cancelling=cancelling)
+        self.update(busy=busy, cancelling=cancelling, parseOutcome=state.value)
         self._set_text('parseText', 'download.stop_parsing' if cancelling
                        else 'download.cancel_parse' if busy else 'download.parse')
         if state is ParseState.SLOW:
@@ -701,7 +772,7 @@ class DownloadPresenter(ViewState):
             self._translated_state.pop('mediaHint', None)
             self.update(mediaHint='')
         self._sync_collection_selection()
-        self.update(ready=True, title=video.title,
+        self.update(ready=True, title=video.title, thumbnailPending=bool(video.thumbnail_url and not video.thumbnail_bytes),
                     thumbnail=self.images.add(video.thumbnail_bytes) if video.thumbnail_bytes else '',
                     formats=labels, formatIndex=selected, filename=sanitize_filename(video.title),
                     directory=self._default_directory)
@@ -740,7 +811,7 @@ class DownloadPresenter(ViewState):
         self._subtitle_state(reset_selection=True)
         if profile is not None and profile.subtitle_languages and self._state['subtitleEnabled']:
             available = {item['code'] for item in self._state['subtitleChoices']}
-            languages = [code for code in profile.subtitle_languages if code in available]
+            languages = list(match_subtitle_languages(self.video, profile.subtitle_languages, available))
             if languages:
                 self.update(subtitleLanguages=languages)
                 self._subtitle_state()
@@ -751,6 +822,21 @@ class DownloadPresenter(ViewState):
             self._refresh_collection_archive(initialize_selection=True)
         else:
             self.refresh_archive()
+        self.setPanelOpen(True)
+
+    @Slot(bool)
+    def setPanelOpen(self, opened):
+        if opened:
+            self.configuration_submitted = False
+        self.update(panelOpen=bool(opened and self._state['ready']))
+
+    def submitted(self, count, total=1):
+        if count == total and count:
+            self.configuration_submitted = True
+            self.setPanelOpen(False)
+        elif count and self.video:
+            for index in sorted(self._selected_entries)[:count]:
+                self.selectEntry(index, False)
 
     def _collection_entry_detail(self, entry):
         if entry.no_downloadable_media:
@@ -870,8 +956,8 @@ class DownloadPresenter(ViewState):
                     subtitleLanguages=selected, subtitleChoices=choices, subtitleCapability=capability,
                     subtitleCanDownload=can_download, subtitleCanAuto=bool(enabled and has_manual and has_auto),
                     subtitleCanFormat=enabled, subtitleCanEmbed=can_embed)
-        self._set_text('subtitleManualStatus', manual_status_key, {'count': len(manual_tracks)} if manual_tracks else None)
-        self._set_text('subtitleAutoStatus', auto_status_key, {'count': len(auto_tracks)} if auto_tracks else None)
+        self._set_text('subtitleManualStatus', manual_status_key, {'count': len({t.language for t in manual_tracks})} if manual_tracks else None)
+        self._set_text('subtitleAutoStatus', auto_status_key, {'count': len({t.language for t in auto_tracks})} if auto_tracks else None)
         self._set_text('subtitleEmbedHint', embed_hint_key)
         self._set_text('subtitleHint', 'download.no_subtitles' if capability == 'NONE' else None)
         self._set_text('subtitleAutoHint', 'download.auto_captions_missing' if has_manual and not has_auto else None)
@@ -916,7 +1002,7 @@ class DownloadPresenter(ViewState):
         if not source:
             return False
         self.video = replace(self.video, thumbnail_bytes=thumbnail_bytes)
-        self.update(thumbnail=source)
+        self.update(thumbnail=source, thumbnailPending=False)
         return True
 
     @Slot(int)
@@ -969,11 +1055,37 @@ class DownloadPresenter(ViewState):
                 return
             self.download_requested.emit(self.video, self.available_formats[index], self._state['filename'], self._state['directory'])
 
+    @staticmethod
+    def _task_sort_key(row):
+        if row.get('live'):
+            rank = 0
+        elif row.get('status') in {TaskStatus.FETCHING_METADATA, TaskStatus.RESUMING,
+                                  TaskStatus.MERGING, TaskStatus.POST_PROCESSING}:
+            rank = 1
+        else:
+            rank = 2
+        return rank, row['order']
+
+    def _publish_task(self, card):
+        # Move only the card whose activity changed. Progress ticks never
+        # reorder simultaneous transfers or change the scheduler's queue.
+        row = dict(card.values)
+        index, old = self._tasks.put(row)
+        key = self._task_sort_key(row)
+        if (old is None and key[0] == 2) or (old and self._task_sort_key(old) == key):
+            return
+        target = sum(self._task_sort_key(other) < key for other in self._tasks.rows)
+        if target != index:
+            self.taskRowsChanging.emit()
+            self._tasks.move(index, target)
+
     def add_task(self, request):
         from yt_downloader.services.download_options import prepare_request
         effective = request if request.resolve_before_download else prepare_request(request)
         card = TaskPresentation(request)
-        card.values = dict(id=request.task_id, title=request.video.title,
+        previous = self.cards.get(request.task_id)
+        order = previous.values['order'] if previous else next(self._task_order)
+        card.values = dict(id=request.task_id, order=order, title=request.video.title,
                            quality=f'{effective.format.label} · {effective.format.container}',
                            clipRange=(f'{format_duration(request.clip_start)}–{format_duration(request.clip_end)}'
                                       if request.clip_enabled else ''),
@@ -984,10 +1096,12 @@ class DownloadPresenter(ViewState):
         card.progress(DownloadProgress(request.task_id, TaskStatus.RESUMING if request.resume_partial else TaskStatus.PENDING))
         self.cards[request.task_id] = card
         self._terminal_task_ids.discard(request.task_id)
-        self._tasks.put(dict(card.values))
+        self._publish_task(card)
 
-        if request.batch_id in self._collapsed_batches:
+        if request.batch_id in self._summary_expanded:
             self._refresh_batch_summary(request.batch_id)
+        if previous:
+            self._sync_task_selection()
 
     def register_batch(self, requests):
         """Presentation membership only; the queue still owns independent tasks."""
@@ -997,22 +1111,11 @@ class DownloadPresenter(ViewState):
         batch_id = requests[0].batch_id
         if batch_id in self._batches:
             return
-        self._dismiss_summary()
-        for task_id in tuple(self._terminal_task_ids):
-            card = self.cards.get(task_id)
-            if (card and card.status in {TaskStatus.COMPLETED, TaskStatus.CANCELLED}
-                    and len(self._batches.get(card.request.batch_id, ())) < 2):
-                self.remove_task(task_id)
         self._batches[batch_id] = tuple(request.task_id for request in requests)
 
-    def _dismiss_summary(self):
-        if not self._summary_id:
-            return
-        batch_id = self._summary_id.removeprefix('summary:')
+    def _dismiss_summary(self, batch_id):
         self.taskRowsChanging.emit()
-        self._tasks.remove(self._summary_id)
-        self._summary_id = ''
-        self._summary_expanded = False
+        del self._summary_expanded[batch_id]
         self._dismissed_batches.add(batch_id)
         # Only successful/cancelled presentation snapshots are retired. Failed
         # cards remain available for same-task retry, independently of History.
@@ -1022,6 +1125,8 @@ class DownloadPresenter(ViewState):
             if card and card.status in {TaskStatus.COMPLETED, TaskStatus.CANCELLED}:
                 self.cards.pop(task_id)
                 self._terminal_task_ids.discard(task_id)
+        self._tasks.remove('summary:' + batch_id)
+        self._sync_task_selection()
 
     def _refresh_batch_summary(self, batch_id):
         members = self._batches.get(batch_id, ())
@@ -1030,23 +1135,21 @@ class DownloadPresenter(ViewState):
         cards = [card for task_id in members
                  if (card := self.cards.get(task_id) or self._retired_batch_cards.get(task_id)) is not None]
         terminal = {TaskStatus.COMPLETED, TaskStatus.FAILED, TaskStatus.CANCELLED}
-        if batch_id not in self._collapsed_batches and (len(cards) != len(members) or any(card.status not in terminal for card in cards)):
+        if batch_id not in self._summary_expanded and (len(cards) != len(members) or any(card.status not in terminal for card in cards)):
             return
         compact = [card for card in cards if card.status in {TaskStatus.COMPLETED, TaskStatus.CANCELLED}]
         if not compact:
             return
         summary_id = 'summary:' + batch_id
-        if self._summary_id != summary_id:
-            self._dismiss_summary()
-            self._summary_id = summary_id
-            self._summary_expanded = False
-        summary = dict(id=summary_id, kind='summary',
+        expanded = self._summary_expanded.setdefault(batch_id, False)
+        summary = dict(id=summary_id, kind='summary', order=min(card.values['order'] for card in compact),
                        completed=sum(card.status is TaskStatus.COMPLETED for card in cards),
                        failed=sum(card.status is TaskStatus.FAILED for card in cards),
                        cancelled=sum(card.status is TaskStatus.CANCELLED for card in cards),
-                       expanded=self._summary_expanded,
+                       expanded=expanded,
                        details=[dict(id=card.request.task_id, title=card.values['title'],
                                      thumbnail=card.values['thumbnail'], quality=card.values['quality'],
+                                     canOpen=bool(card.file_path and card.values['open'] and card.request.task_id in self.cards),
                                      statusKey=card.values['statusKey'], size=card.values.get('sizeTotal', '—')) for card in cards])
         rows, inserted = [], False
         compact_ids = {card.request.task_id for card in compact}
@@ -1060,32 +1163,51 @@ class DownloadPresenter(ViewState):
         if not inserted:
             rows.append(summary)
         self.taskRowsChanging.emit()
-        self._tasks.replace(rows)
-        self._collapsed_batches.add(batch_id)
+        self._tasks.replace(sorted(rows, key=self._task_sort_key))
 
     @Slot(str, str)
     def summaryAction(self, summary_id, action):
-        if summary_id != self._summary_id:
-            return
         batch_id = summary_id.removeprefix('summary:')
+        if not summary_id.startswith('summary:') or batch_id not in self._summary_expanded:
+            return
         if action == 'details':
-            self._summary_expanded = not self._summary_expanded
+            self._summary_expanded[batch_id] = not self._summary_expanded[batch_id]
             self._refresh_batch_summary(batch_id)
+        elif action == 'remove':
+            self._dismiss_summary(batch_id)
         elif action == 'folder':
             task_id = next((key for key in self._batches[batch_id] if key in self.cards), None)
             if task_id:
                 self.open_folder_requested.emit(str(self.cards[task_id].request.output_directory))
 
+    def _tick_metrics(self):
+        for key in tuple(self._measuring):
+            card = self.cards.get(key)
+            if card is None or card.latest is None:
+                self._measuring.discard(key)
+                continue
+            card.refresh_metrics()
+            self._publish_task(card)
+        if not self._measuring:
+            self._metrics_timer.stop()
+
     def update_task(self, progress):
         card = self.cards.get(progress.task_id)
-        if card:
+        if card and progress.task_id not in self._terminal_task_ids:
+            if card.status in {TaskStatus.CANCELLING, TaskStatus.PAUSING, TaskStatus.PAUSED} and progress.status in {
+                    TaskStatus.DOWNLOADING_VIDEO, TaskStatus.DOWNLOADING_AUDIO}:
+                return
             thumbnail = self._thumbnail_source(progress.resolved_thumbnail_bytes,
                                                progress.resolved_thumbnail_url,
                                                card.values.get('thumbnail', ''))
             if thumbnail:
                 card.values['thumbnail'] = thumbnail
             card.progress(progress)
-            self._tasks.put(dict(card.values))
+            if card.latest is not None:
+                self._measuring.add(progress.task_id)
+                if not self._metrics_timer.isActive():
+                    self._metrics_timer.start()
+            self._publish_task(card)
 
     def _thumbnail_source(self, thumbnail_bytes, thumbnail_url, fallback=''):
         if thumbnail_bytes:
@@ -1099,7 +1221,7 @@ class DownloadPresenter(ViewState):
         if card:
             card.progress(DownloadProgress(task_id, TaskStatus.CANCELLING))
             card.values.update(cancelEnabled=False, cancelText='正在取消…')
-            self._tasks.put(dict(card.values))
+            self._publish_task(card)
 
     def pausing_task(self, task_id):
         self.update_task(DownloadProgress(task_id, TaskStatus.PAUSING))
@@ -1108,7 +1230,9 @@ class DownloadPresenter(ViewState):
         self.update_task(DownloadProgress(task_id, TaskStatus.PAUSED))
 
     def resuming_task(self, task_id):
+        self._terminal_task_ids.discard(task_id)
         self.update_task(DownloadProgress(task_id, TaskStatus.RESUMING))
+        self._sync_task_selection()
 
     def complete_task(self, result):
         card = self.cards.get(result.task_id)
@@ -1124,7 +1248,7 @@ class DownloadPresenter(ViewState):
                     card.values.get('thumbnail', ''))
             if result.warnings:
                 card.values['warningMessages'] = list(result.warnings)
-            self._tasks.put(dict(card.values))
+            self._publish_task(card)
             self._mark_terminal(result.task_id)
 
     def fail_task(self, task_id, status, cleanup_report: CancellationCleanupReport | None = None):
@@ -1135,7 +1259,7 @@ class DownloadPresenter(ViewState):
             if status is TaskStatus.CANCELLED and cleanup_report is not None and not cleanup_report.succeeded:
                 card.values.update(warningMessages=['任务由用户取消，但部分临时文件未能清理；可打开下载文件夹处理。'], folder=True)
                 card.file_path = Path(cleanup_report.output_directory)
-            self._tasks.put(dict(card.values))
+            self._publish_task(card)
             self._mark_terminal(task_id)
 
     def _mark_terminal(self, task_id):
@@ -1143,22 +1267,65 @@ class DownloadPresenter(ViewState):
         card = self.cards[task_id]
         if card.request.batch_id:
             self._refresh_batch_summary(card.request.batch_id)
-        else:
-            for previous in tuple(self._terminal_task_ids):
-                old = self.cards.get(previous)
-                if previous != task_id and old and not old.request.batch_id and old.status is not TaskStatus.FAILED:
-                    self.remove_task(previous)
+        self._sync_task_selection()
 
     def task_started(self, task_id):
         self.update_task(DownloadProgress(task_id, TaskStatus.FETCHING_METADATA))
-        for previous in tuple(self._terminal_task_ids):
-            old = self.cards.get(previous)
-            if previous != task_id and old and not old.request.batch_id and old.status is not TaskStatus.FAILED:
-                self.remove_task(previous)
+
+    def _removable_ids(self):
+        # Batch summaries have their own dismissal and may include hidden cards.
+        return [row['id'] for row in self._tasks.rows if row['id'] in self._terminal_task_ids]
+
+    def _sync_task_selection(self):
+        eligible = self._removable_ids()
+        selected = set(self._state['selectedTaskIds'])
+        self.update(removableTaskCount=len(eligible),
+                    taskSelecting=self._state['taskSelecting'] and bool(eligible),
+                    selectedTaskIds=[key for key in eligible if key in selected])
+
+    @Slot(bool)
+    def selectTasks(self, enabled):
+        if enabled and not self._state['busy'] and self._state['removableTaskCount']:
+            self.setPanelOpen(False)
+            self.update(taskSelecting=True, selectedTaskIds=[])
+        else:
+            self.update(taskSelecting=False, selectedTaskIds=[])
+
+    @Slot(str)
+    def toggleTask(self, task_id):
+        if self._state['taskSelecting'] and task_id in self._removable_ids():
+            selected = list(self._state['selectedTaskIds'])
+            if task_id in selected:
+                selected.remove(task_id)
+            else:
+                selected.append(task_id)
+            self.update(selectedTaskIds=selected)
+
+    @Slot()
+    def toggleAllTasks(self):
+        if self._state['taskSelecting']:
+            eligible = self._removable_ids()
+            self.update(selectedTaskIds=[] if len(self._state['selectedTaskIds']) == len(eligible) else eligible)
+
+    @Slot()
+    def removeSelectedTasks(self):
+        # Presentation-only: never call the queue's cancel/remove command.
+        selected = set(self._state['selectedTaskIds'])
+        if not self._state['taskSelecting'] or not selected:
+            return
+        self.taskRowsChanging.emit()
+        for task_id in reversed(self._removable_ids()):
+            if task_id in selected:
+                self._drop_task_card(task_id)
+        self.selectTasks(False)
+        self._sync_task_selection()
 
     def remove_task(self, task_id):
-        if task_id in self.cards:
-            self.taskRemoving.emit(task_id)
+        self.taskRowsChanging.emit()
+        self._drop_task_card(task_id)
+        self._sync_task_selection()
+
+    def _drop_task_card(self, task_id):
         card = self.cards.get(task_id)
         if (card and card.request.batch_id in self._batches
                 and card.request.batch_id not in self._dismissed_batches
@@ -1181,7 +1348,13 @@ class DownloadPresenter(ViewState):
         card = self.cards.get(task_id)
         if card is None:
             return
-        if action == 'remove':
+        if action == 'copy':
+            self.copy_link_requested.emit(card.request.video.webpage_url or card.request.video.url)
+        elif action == 'redownload':
+            if (card.status in {TaskStatus.COMPLETED, TaskStatus.CANCELLED}
+                    and not self._state['busy'] and not self._state['taskSelecting']):
+                self.redownload_requested.emit(card.request)
+        elif action == 'remove' and (not card.values['cancel'] or card.values['cancelEnabled']):
             self.remove_requested.emit(task_id)
         elif action == 'pause' and card.values['pauseEnabled']:
             self.pause_requested.emit(task_id)

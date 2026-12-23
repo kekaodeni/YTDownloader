@@ -4,22 +4,30 @@ Rectangle {
     id: root
     property string source: ""
     property string placeholder: i18n.messages["thumbnail.none"]
+    // For aspect-fit covers the visual width depends on the decoded aspect
+    // ratio. Request pixels from the fixed allocation, never from that ratio.
+    property real decodeExtent: width
+    readonly property int decodeWidth: Math.max(64, Math.min(960, Math.ceil(decodeExtent * Screen.devicePixelRatio / 64) * 64))
+    property bool pending: false
     property string current: ""
     property int imageFillMode: Image.PreserveAspectCrop
     readonly property real sourceAspectRatio: incoming.status === Image.Ready && incoming.implicitHeight > 0
         ? incoming.implicitWidth / incoming.implicitHeight
         : outgoing.status === Image.Ready && outgoing.implicitHeight > 0 ? outgoing.implicitWidth / outgoing.implicitHeight : 16 / 9
     color: theme.state.subtle
-    radius: 10
+    property color surround: theme.state.surface
+    radius: 7
     clip: true
     onSourceChanged: {
         if (incoming.status === Image.Ready && incoming.opacity > 0.5) current = incoming.source
+        else current = ""
+        incoming.source = ""
         incoming.opacity = 0
         incoming.source = source
         if (!source) current = ""
     }
-    UiText { anchors.centerIn: parent; text: root.placeholder; role: "Caption"; color: theme.state.muted; visible: !root.current && incoming.status !== Image.Ready }
-    Image { id: outgoing; anchors.fill: parent; source: root.current; fillMode: root.imageFillMode; asynchronous: true; cache: true; sourceSize.width: 720; sourceSize.height: 720 }
+    UiText { anchors.centerIn: parent; text: root.placeholder; role: "Caption"; color: theme.state.muted; visible: !root.pending && !root.current && (incoming.status === Image.Null || incoming.status === Image.Error) }
+    Image { id: outgoing; anchors.fill: parent; source: root.current; fillMode: root.imageFillMode; asynchronous: true; cache: true; sourceSize.width: root.decodeWidth; sourceSize.height: root.decodeWidth }
     Image {
         id: incoming
         anchors.fill: parent
@@ -27,7 +35,18 @@ Rectangle {
         fillMode: root.imageFillMode
         asynchronous: true
         cache: true
-        sourceSize.width: 720; sourceSize.height: 720
-        onStatusChanged: if (status === Image.Ready) { opacity = 1; root.current = source }
+        sourceSize.width: root.decodeWidth; sourceSize.height: root.decodeWidth
+        Behavior on opacity { enabled: incoming.status === Image.Ready; NumberAnimation { duration: motion.imageFade; easing.type: motion.easing } }
+        onOpacityChanged: if (opacity === 1 && status === Image.Ready) root.current = ""
+        onStatusChanged: {
+            if (status === Image.Ready) opacity = 1
+            else if (status === Image.Error) root.current = ""
+        }
+    }
+    // A clipped outer stroke rounds the image without an offscreen layer.
+    Rectangle {
+        anchors.fill: parent; anchors.margins: -8
+        color: "transparent"; radius: 8 + root.radius
+        border.width: 8; border.color: root.surround
     }
 }

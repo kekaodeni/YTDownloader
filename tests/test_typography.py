@@ -25,7 +25,7 @@ def test_font_resolution_has_script_specific_windows_fallbacks() -> None:
 
     assert families.chinese[:2] == ("Microsoft YaHei UI", "Microsoft YaHei")
     assert families.japanese[:2] == ("Yu Gothic UI", "Meiryo")
-    assert families.latin[:2] == ("Segoe UI", "Segoe UI Variable")
+    assert families.latin[:2] == ("Segoe UI Variable", "Segoe UI")
     assert families.korean[0] == "Malgun Gothic"
     assert families.emoji[0] == "Segoe UI Emoji"
     assert families.numeric[0] == "Segoe UI"
@@ -41,9 +41,9 @@ def test_font_resolution_has_script_specific_windows_fallbacks() -> None:
 
 def test_semantic_font_roles_use_the_approved_sizes_and_weights() -> None:
     expected = {
-        FontRole.PAGE_TITLE: (16.5, 400),
-        FontRole.SECTION_TITLE: (12.0, 700),
-        FontRole.CARD_TITLE: (11.25, 400),
+        FontRole.PAGE_TITLE: (18.0, 600),
+        FontRole.SECTION_TITLE: (12.75, 600),
+        FontRole.CARD_TITLE: (11.25, 600),
         FontRole.BODY: (10.5, 400),
         FontRole.FORM_LABEL: (10.5, 400),
         FontRole.SECONDARY: (9.75, 400),
@@ -91,7 +91,7 @@ def test_typography_manager_selects_one_stack_for_the_complete_text() -> None:
 
     assert manager.family_stack(FontRole.CARD_TITLE, "下载视频 🚀")[0] == "Microsoft YaHei UI"
     assert manager.family_stack(FontRole.CARD_TITLE, "桜のテスト動画 🚀")[0] == "Microsoft YaHei UI"
-    assert manager.family_stack(FontRole.CARD_TITLE, "Download 1080p 🚀")[0] == "Segoe UI"
+    assert manager.family_stack(FontRole.CARD_TITLE, "Download 1080p 🚀")[0] == "Segoe UI Variable"
     assert manager.family_stack(FontRole.CARD_TITLE, "다운로드 영상")[0] == "Malgun Gothic"
     assert manager.family_stack(FontRole.CARD_TITLE, "🚀🎬")[0] == "Segoe UI Emoji"
     assert manager.family_stack(FontRole.NUMERIC, "剩余 10 秒")[0] == "Segoe UI"
@@ -115,7 +115,7 @@ def test_dynamic_text_reapplies_its_role_with_the_new_script_font(qtbot) -> None
     assert label.property("typographyRole") == FontRole.CARD_TITLE.value
     assert label.font().families()[0] == "Microsoft YaHei UI"
     assert label.font().pointSizeF() == 11.25
-    assert label.font().weight() == QFont.Weight.Normal
+    assert label.font().weight() == QFont.Weight.DemiBold
 
 
 def _contrast_ratio(first: QColor, second: QColor) -> float:
@@ -150,7 +150,7 @@ def test_empty_field_uses_placeholder_script_and_latin_has_cjk_fallback(quick_wi
     assert not field.property('text')
     assert field.property('font').families()[0] == 'Microsoft YaHei UI'
     field.setProperty('text', 'https://example.invalid')
-    assert field.property('font').families()[0] == 'Segoe UI'
+    assert field.property('font').families()[0] == 'Segoe UI Variable'
     assert 'Microsoft YaHei UI' in field.property('font').families()
     field.setProperty('text', '')
     assert field.property('font').families()[0] == 'Microsoft YaHei UI'

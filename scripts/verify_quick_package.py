@@ -59,7 +59,7 @@ def main():
         results.append(dict(check=name,exit_code=process.returncode))
         print(name,'OK',flush=True)
     for theme in ('light','dark'):
-        for page in ('download','download-demo','history','settings','about'):
+        for page in ('download','download-demo','history','toolbox','settings','about'):
             image=args.output/f'frozen-{page}-{theme}.png'
             run(f'{page}-{theme}',['--theme',theme,'--preview-page',page,'--render-preview',str(image.resolve())])
             if not image.is_file() or image.stat().st_size<1000:raise RuntimeError('Missing rendered preview')

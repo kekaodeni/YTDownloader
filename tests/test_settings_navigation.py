@@ -1,7 +1,7 @@
 from PySide6.QtCore import Qt
 from PySide6.QtCore import QPointF
 from PySide6.QtTest import QTest
-from PySide6.QtQml import QQmlProperty
+from PySide6.QtQml import QQmlEngine, QQmlExpression, QQmlProperty
 
 from conftest import click_item, find_item, run_frames
 import pytest
@@ -20,6 +20,7 @@ def test_navigation_press_preserves_background_and_only_scales(quick_window, qap
     index = 0 if selected else 1
     item = find_item(quick_window, f'{"settingsNav" if secondary else "nav"}-{index}')
     point = item.mapToScene(QPointF(item.width()/2, item.height()/2)).toPoint()
+    QTest.mouseMove(quick_window.root, QPointF(5,5).toPoint())
     QTest.mouseMove(quick_window.root, point)
     run_frames(qapp, 180)
     background = item.property('background')
@@ -123,12 +124,49 @@ def test_main_and_settings_share_sliding_selected_surface(quick_window, qapp, re
     run_frames(qapp)
     selected = find_item(quick_window, 'settingsNavigation-selection')
     quick_window.settings_page.selectCategory(4)
-    target = find_item(quick_window, 'settingsNav-4').y()
+    target = find_item(quick_window, 'settingsNav-4').x() + 10
     run_frames(qapp, 60)
-    assert selected.y() == target if reduced else 0 < selected.y() < target
+    assert selected.x() == target if reduced else 0 < selected.x() < target
     run_frames(qapp, 300)
-    assert selected.y() == target
-    assert main.property('color') == selected.property('color')
-    assert main.property('radius') == selected.property('radius') == 9
+    assert selected.x() == target
+    assert selected.property('color').name() == quick_window.theme.state['accent'].lower()
+    assert selected.height() == 3
     assert QQmlProperty.read(selected, 'border.width') == 0
-    assert find_item(quick_window, 'nav-0').metaObject().className() == find_item(quick_window, 'settingsNav-0').metaObject().className()
+    # Each Repeater creates its own QML subclass of the shared UiNavItem.
+    main_type = find_item(quick_window, 'nav-0').metaObject().superClass().className()
+    tab_type = find_item(quick_window, 'settingsNav-0').metaObject().superClass().className()
+    assert main_type == tab_type and tab_type.startswith('UiNavItem')
+
+
+def test_navigation_only_repeats_a_hidden_or_truncated_name(quick_window, qapp):
+    w = quick_window
+    w._select_page(2)
+    w.toolbox_page.selectCategory(1)
+
+    def attached(item, name):
+        value, undefined = QQmlExpression(QQmlEngine.contextForObject(item.property("background")), item, name).evaluate()
+        assert not undefined
+        return value
+
+    for width in (1200, 600, 1200):
+        w.root.resize(width, 800)
+        run_frames(qapp, 320)
+        for key in ('nav-0', 'nav-1', 'nav-2', 'nav-3', 'toolboxNav-0', 'toolboxNav-1'):
+            item = find_item(w, key)
+            label = item.property('text')
+            assert label and attached(item, 'Accessible.name') == label
+            assert item.property('hint') == (label if item.property('compact') else '')
+        cover = find_item(w, 'toolboxNav-0')
+        QTest.mouseMove(w.root, cover.mapToScene(cover.boundingRect().center()).toPoint())
+        run_frames(qapp, 940)
+        assert cover.property('hovered')
+        assert attached(cover, 'ToolTip.visible') == cover.property('compact')
+    w._select_page(3)
+    run_frames(qapp)
+    for i in range(6):
+        assert not find_item(w, f'settingsNav-{i}').property('hint')
+    long_item = find_item(w, 'nav-0')
+    long_label = 'Very long navigation label ' * 5
+    long_item.setProperty('text', long_label)
+    run_frames(qapp)
+    assert long_item.property('hint') == long_label

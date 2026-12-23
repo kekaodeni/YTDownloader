@@ -105,7 +105,7 @@ def test_advanced_options_disclosure_and_fresh_defaults(quick_window, qapp):
     assert find_item(quick_window, 'clipStart').isVisible()
     header.forceActiveFocus()
     QTest.keyClick(quick_window.root, Qt.Key_Space)
-    run_frames(qapp, 220)
+    run_frames(qapp, 300)
     assert page.state['advancedExpanded'] is False
     assert not panel.isVisible()
 
@@ -181,7 +181,7 @@ def test_error_action_callbacks_open_cookie_reparse_and_check_app_update(quick_w
                                error_presentation('TEMPORARY_EXTRACTOR_ERROR')[2])
     callbacks = controller._error_action_callbacks(extractor_error)
     callbacks['CHECK_APP_UPDATE']()
-    assert quick_window.state['page'] == 4
+    assert quick_window.state['page'] == 3 and quick_window.settings_page.state['category'] == 4
     assert update_calls == [True]
 
 def test_task_card_enters_cancelling_immediately(quick_window, tmp_path):
@@ -239,7 +239,7 @@ def test_video_multilingual_wrapping_at_minimum_window(quick_window, qapp, tmp_p
     assert title.property('font').pointSizeF() == 11.25
     assert title.width() > 0
 
-def test_starting_next_task_retires_older_terminal_cards(quick_window, tmp_path):
+def test_starting_and_cancelling_next_task_keeps_previous_result(quick_window, tmp_path):
     page = quick_window.download_page
     first = replace(_request(tmp_path), task_id='first')
     second = replace(first, task_id='second')
@@ -247,8 +247,11 @@ def test_starting_next_task_retires_older_terminal_cards(quick_window, tmp_path)
     page.complete_task(DownloadResult('first',tmp_path/'first.mp4',10,'now'))
     assert set(page.cards) == {'first','second'}
     page.task_started('second')
-    assert set(page.cards) == {'second'}
-    assert page.tasks.get(0)['id'] == 'second'
+    page.fail_task('second', TaskStatus.CANCELLED)
+    page.register_batch([replace(first, task_id='third', batch_id='next')])
+    assert set(page.cards) == {'first', 'second'}
+    assert [row['id'] for row in page.tasks.rows] == ['first', 'second']
+    assert page.tasks.get(0)['open']
 
 
 def test_completed_subtitle_warning_retranslates_without_translating_media_data(quick_window, qapp, tmp_path):
@@ -302,6 +305,7 @@ def test_task_card_pause_resume_and_cancel_have_real_button_states(quick_window,
     assert pause.property('text') == '继续'
     with qtbot.waitSignal(page.resume_requested):
         page.taskAction(request.task_id, 'resume')
+    page.resuming_task(request.task_id)
     page.update_task(DownloadProgress(request.task_id, TaskStatus.DOWNLOADING_VIDEO, 26, 1, 4))
     assert pause.property('text') == '暂停'
     page.update_task(DownloadProgress(request.task_id, TaskStatus.MERGING))

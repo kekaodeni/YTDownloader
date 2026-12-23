@@ -68,8 +68,8 @@ def test_settings_navigation_never_has_blank_frame_and_preserves_scroll(quick_wi
 @pytest.mark.parametrize('reduced', [False, True])
 def test_main_navigation_keeps_stable_instances_and_motion_policy(quick_window, qapp, reduced):
     quick_window.settings_page.setSetting('reduce_motion', reduced)
-    hosts = [find_item(quick_window, f'pageHost-{n}') for n in range(5)]
-    for n in (1, 2, 3, 4, 0):
+    hosts = [find_item(quick_window, f'pageHost-{n}') for n in range(4)]
+    for n in (1, 2, 3, 0):
         quick_window._select_page(n)
         run_frames(qapp, 60)
         assert max(h.opacity() for h in hosts) >= .45

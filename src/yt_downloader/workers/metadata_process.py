@@ -10,6 +10,10 @@ from pathlib import Path
 import time
 from typing import Any, Callable
 
+# Windows spawn reimports this module without executing the package entry point.
+from yt_downloader.engines.bootstrap import load_child
+load_child()
+
 from PySide6.QtCore import QObject, QTimer, Signal
 
 from yt_downloader.core.errors import AppError, ErrorContext, OperationCancelled
@@ -36,6 +40,16 @@ class MetadataProcessConfig:
     ffprobe_path: str = ""
     metadata_language: str = ''
     require_formats: bool = True
+
+
+def engine_probe_entry(connection):
+    """Report the actual module versions from a freshly spawned metadata worker."""
+    try:
+        import yt_dlp.version
+        import yt_dlp_ejs
+        connection.send((yt_dlp.version._pkg_version, yt_dlp_ejs.version))
+    finally:
+        connection.close()
 
 
 def metadata_process_self_test_entry(

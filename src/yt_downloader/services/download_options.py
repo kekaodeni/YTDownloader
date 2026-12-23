@@ -52,6 +52,14 @@ def prepare_request(request):
     return replace(request, media_mode=mode, format=option)
 
 
+def match_subtitle_languages(video, requested, available):
+    """Match saved choices, including YouTube aliases stored by older builds."""
+    youtube = 'youtube' in (video.extractor.casefold(), video.extractor_key.casefold())
+    codes = (code.removesuffix('-orig') if youtube and code not in available else code
+             for code in requested)
+    return tuple(dict.fromkeys(code for code in codes if code in available))
+
+
 def _effective_subtitle_request(request):
     """Drop subtitle work that the resolved media cannot actually perform."""
     if not request.subtitle_enabled:
@@ -64,7 +72,7 @@ def _effective_subtitle_request(request):
     auto = bool(request.subtitle_auto or (automatic and not manual))
     tracks = (*manual, *(automatic if auto else ()))
     available = {track.language for track in tracks}
-    languages = tuple(dict.fromkeys(code for code in request.subtitle_languages if code in available))
+    languages = match_subtitle_languages(request.video, request.subtitle_languages, available)
     if not languages:
         return replace(request, subtitle_enabled=False, subtitle_auto=False,
                        subtitle_embed=False, subtitle_languages=())

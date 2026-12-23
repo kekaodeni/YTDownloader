@@ -14,7 +14,7 @@ class ToolboxPresenter(DownloadPresenter):
 
     def __init__(self, directory, images, parent=None, translator=None):
         super().__init__(directory, images, parent, translator)
-        self.update(category=0, toolBusy=False, thumbnailChoices=[], thumbnailIndex=0,
+        self.update(category=0, saveCover=True, saveSubtitles=False, toolBusy=False, thumbnailChoices=[], thumbnailIndex=0,
                     toolSubtitleChoices=[], toolSubtitleLanguages=[], includeAuto=False,
                     toolSubtitleFormat='srt', resultFiles=[], toolStatus='', toolWarningCount=0)
         self._tool_status_key = ''
@@ -29,8 +29,26 @@ class ToolboxPresenter(DownloadPresenter):
 
     @Slot(int)
     def selectCategory(self, index):
-        if index in {0, 1, 2}:
-            self.update(category=index)
+        if index == 2:
+            self.update(category=2)
+        elif index in (0, 1) and not self._state['toolBusy']:
+            self.update(category=index, saveCover=index == 0, saveSubtitles=index == 1)
+
+    @Slot()
+    def showAssets(self):
+        self.update(category=0 if self._state['saveCover'] else 1)
+
+    @Slot(int)
+    def toggleAsset(self, index):
+        if self._state['toolBusy'] or index not in (0, 1):
+            return
+        cover = self._state['saveCover'] ^ (index == 0)
+        subtitles = self._state['saveSubtitles'] ^ (index == 1)
+        self.update(category=0 if cover else 1, saveCover=cover, saveSubtitles=subtitles)
+
+    def setPanelOpen(self, opened):
+        # Media tools always present the result inline.
+        pass
 
     def show_video(self, video, **_kwargs):
         super().show_video(video)
@@ -127,14 +145,15 @@ class ToolboxPresenter(DownloadPresenter):
             return
         if not self.video or self._state['busy'] or not self._state['directory'].strip():
             return
-        category = self._state['category']
+        cover, subtitles = self._state['saveCover'], self._state['saveSubtitles']
         choices = self._state['thumbnailChoices']
-        if category == 0 and not choices or category == 1 and not self._state['toolSubtitleLanguages']:
+        if not (cover or subtitles) or (cover and not choices) or (subtitles and not self._state['toolSubtitleLanguages']):
             return
-        request = ToolRequest('thumbnail' if category == 0 else 'subtitles', self.video,
+        tool = 'both' if cover and subtitles else 'thumbnail' if cover else 'subtitles'
+        request = ToolRequest(tool, self.video,
             Path(self._state['directory']),
-            thumbnail_url=choices[self._state['thumbnailIndex']]['url'] if category == 0 else '',
-            subtitle_languages=tuple(self._state['toolSubtitleLanguages']),
+            thumbnail_url=choices[self._state['thumbnailIndex']]['url'] if cover else '',
+            subtitle_languages=tuple(self._state['toolSubtitleLanguages']) if subtitles else (),
             subtitle_auto=self._state['includeAuto'], subtitle_format=self._state['toolSubtitleFormat'],
             cookie_profile=self._active_cookie_profile if self._state['cookieEnabled'] else None)
         self.tool_requested.emit(request)

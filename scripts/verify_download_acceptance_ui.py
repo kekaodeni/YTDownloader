@@ -111,6 +111,7 @@ def main():
         reveal(window, 'advancedOptionsToggle')
         capture('clip-unknown-' + theme)
         page.setAdvancedToggle('clipEnabled', False)
+        page.setPanelOpen(False)
         request = DownloadRequest('acceptance-' + theme, media, media.formats[0], args.output,
                                   'acceptance')
         page.add_task(request)

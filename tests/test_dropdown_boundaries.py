@@ -14,7 +14,7 @@ def prepare_dropdown(window, app, name):
             entries=[dict(id='new', title='New', url='https://youtu.be/new', ie_key='Youtube')]),
             'https://www.youtube.com/playlist?list=list'))
         window._select_page(0)
-    elif name == 'formatCombo':
+    elif name in ('formatCombo', 'modeCombo'):
         import json
         from pathlib import Path
         raw = json.loads(Path('tests/fixtures/bilibili_embedded_replay.json').read_text('utf-8'))
@@ -93,3 +93,53 @@ def test_shared_dropdown_boundary_behavior(quick_window, qapp, name, edge, reduc
         assert top <= view.property('contentY') <= bottom
         assert abs(view.property('contentY') - position) > 0
     QTest.keyClick(quick_window.root, Qt.Key_Escape)
+
+
+@pytest.mark.parametrize('name', ['modeCombo', 'formatCombo', 'collectionQualityCombo',
+                                  'languageCombo', 'themeCombo'])
+def test_dropdown_highlight_has_symmetric_insets(quick_window, qapp, name):
+    from PySide6.QtQml import QQmlProperty
+
+    combo, popup, view = prepare_dropdown(quick_window, qapp, name)
+    run_frames(qapp, 180)
+    bar = next(x for x in view.childItems() if x.inherits('QQuickScrollBar'))
+    index = combo.property('currentIndex')
+    row = find_item(quick_window, f'{name}-option-{index}')
+    background = QQmlProperty.read(row, 'background')
+    left = background.mapToItem(view, QPointF()).x() + popup.property('leftPadding')
+    right = popup.property('width') - left - background.width()
+    assert left == pytest.approx(right, abs=0.1)
+    assert row.width() == pytest.approx(view.width())
+    if bar.isVisible():
+        assert row.width() - row.property('rightPadding') <= bar.x()
+    else:
+        assert row.property('rightPadding') == row.property('leftPadding')
+
+
+@pytest.mark.parametrize('theme', ['light', 'dark'])
+def test_scrollbar_drag_does_not_resize_or_select_option(quick_window, qapp, theme):
+    quick_window.theme.set_mode(theme)
+    combo, popup, view = prepare_dropdown(quick_window, qapp, 'languageCombo')
+    run_frames(qapp, 300)
+    bar = next(x for x in view.childItems() if x.inherits('QQuickScrollBar'))
+    index = combo.property('currentIndex')
+    row = find_item(quick_window, f'languageCombo-option-{index}')
+    geometry = (row.width(), row.property('rightPadding'))
+    initial_y = view.property('contentY')
+    start = bar.mapToScene(QPointF(bar.width()/2, 18)).toPoint()
+    QTest.mouseMove(quick_window.root, start)
+    run_frames(qapp, 180)
+    assert (row.width(), row.property('rightPadding')) == geometry
+    QTest.mousePress(quick_window.root, Qt.LeftButton, Qt.NoModifier, start)
+    end = start + QPointF(0, 80).toPoint()
+    try:
+        run_frames(qapp, 100)
+        assert bar.property('pressed')
+        assert (row.width(), row.property('rightPadding')) == geometry
+        QTest.mouseMove(quick_window.root, end)
+        run_frames(qapp, 100)
+    finally:
+        QTest.mouseRelease(quick_window.root, Qt.LeftButton, Qt.NoModifier, end)
+    run_frames(qapp, 200)
+    assert view.property('contentY') > initial_y
+    assert popup.property('opened') and combo.property('currentIndex') == index

@@ -37,10 +37,17 @@ def _bilibili_validator(ydl, cookies, *, extraction_succeeded=False, validate_se
                 response.close()
             except Exception:
                 pass
-    if not isinstance(payload, dict) or payload.get('code') != 0:
+    if not isinstance(payload, dict):
         return AuthState.UNKNOWN
     data = payload.get('data')
     is_login = data.get('isLogin') if isinstance(data, dict) else None
+    # The nav endpoint returns HTTP 200 even for an unauthenticated session.
+    # Other API failures (including rate limits) do not establish login state.
+    code = payload.get('code')
+    if code == -101 and is_login is not True:
+        return AuthState.INVALID
+    if type(code) is not int or code != 0:
+        return AuthState.UNKNOWN
     if is_login is True:
         return AuthState.VALID
     if is_login is False:

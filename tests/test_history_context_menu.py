@@ -71,6 +71,8 @@ def test_management_row_hover_shows_select_cursor_and_preserves_selected_backgro
     page = prepare(quick_window,tmp_path,qapp)
     quick_window.theme.set_mode(mode)
     page.manage(True)
+    # The selection toolbar moves the list. Sample the new row position after layout.
+    run_frames(qapp, 100)
     row = find_item(quick_window,'history-first')
     point = row.mapToScene(QPointF(row.width() - 4, row.height() / 2)).toPoint()
 
@@ -79,14 +81,14 @@ def test_management_row_hover_shows_select_cursor_and_preserves_selected_backgro
     QTest.mouseMove(quick_window.root,point)
     run_frames(qapp,40)
     midpoint = row.property('color')
-    normal = QColor(quick_window.theme.state['canvas'])
+    normal = QColor(quick_window.theme.state['surface'])
     hovered = QColor(quick_window.theme.state['subtle'])
     assert midpoint.alpha() == 255
     for channel in ('red', 'green', 'blue'):
         value = getattr(midpoint, channel)()
         endpoints = [getattr(normal, channel)(), getattr(hovered, channel)()]
         assert min(endpoints) <= value <= max(endpoints)
-    run_frames(qapp,180)  # Wait for the shared 120 ms hover color transition.
+    run_frames(qapp,180)  # Wait for the shared 100 ms hover color transition.
     assert row.property('rowCursorShape') == Qt.PointingHandCursor.value
     assert row.property('color').name().lower() == quick_window.theme.state['subtle'].lower()
 

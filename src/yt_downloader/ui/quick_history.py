@@ -183,7 +183,7 @@ class HistoryPresenter(ViewState):
                     if self._translator else f'确定删除“{record.title}”的历史记录吗？\n只删除记录，已经下载的视频文件会保留。')
             button = self._translator.text('history.delete_record_button') if self._translator else '删除记录'
             self.dialogs.confirm(title, body, button,
-                                 lambda accepted: self.delete_requested.emit(record) if accepted else None)
+                                 lambda accepted: self.delete_requested.emit(record) if accepted else None, removal=True)
 
     @Slot()
     def deleteChecked(self):
@@ -195,12 +195,12 @@ class HistoryPresenter(ViewState):
                     if self._translator else f'确定删除所选的 {len(ids)} 条历史记录吗？\n只删除终态记录，不删除视频文件。')
             button = self._translator.text('history.delete_button') if self._translator else '删除'
             self.dialogs.confirm(title, body, button,
-                                 lambda accepted: self.delete_many_requested.emit(ids) if accepted else None)
+                                 lambda accepted: self.delete_many_requested.emit(ids) if accepted else None, removal=True)
 
     @Slot()
     def clearTerminal(self):
         self.dialogs.confirm('清空历史记录', '确定清空所有可删除的历史记录吗？\n活动与排队记录会保留，已经下载的视频文件不会删除。',
-                             '删除', lambda accepted: self.clear_terminal_requested.emit() if accepted else None)
+                             '删除', lambda accepted: self.clear_terminal_requested.emit() if accepted else None, removal=True)
 
     def show_management_result(self, deleted_count, retained_count):
         self._management_result = (deleted_count, retained_count)

@@ -35,7 +35,7 @@ if (-not $ValidationOnly -and [int]$TrustedKeyCount -eq 0) {
 }
 # Scratch builds and test data are outside the checkout and bounded per task.
 . (Join-Path $PSScriptRoot 'dev-staging.ps1')
-$Session = New-DevSession 'build'
+$Session = if ($ValidationOnly) { New-DevSession 'build-ui2' } else { New-DevSession 'build' }
 $Success = $false
 $PreviousPyinstallerConfig = $env:PYINSTALLER_CONFIG_DIR
 try {
@@ -178,7 +178,8 @@ if ($LASTEXITCODE -ne 0) { throw "Packaged ownership validation failed." }
 if ($ValidationOnly) {
     $Artifacts = Join-Path $RepoRoot "release"
     New-Item -ItemType Directory -Force -Path $Artifacts | Out-Null
-    $Zip = Join-Path $Artifacts "YTDownloader-$Version-validation-only-win64.zip"
+    $Variant = if ($ValidationName -eq "package-validation") { "UI2" } else { $ValidationName }
+    $Zip = Join-Path $Artifacts "YTDownloader-$Version-$Variant-validation-only-win64.zip"
     if (Test-Path -LiteralPath $Zip) { Remove-Item -LiteralPath $Zip -Force }
     if (Test-Path -LiteralPath "$Zip.sha256.txt") { Remove-Item -LiteralPath "$Zip.sha256.txt" -Force }
     Compress-Archive -LiteralPath $Dist -DestinationPath $Zip -CompressionLevel Optimal

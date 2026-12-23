@@ -101,7 +101,7 @@ def language_name(code):
     return {'zh': '中文', 'zh-CN': '简体中文', 'zh-Hans': '简体中文',
             'zh-TW': '繁體中文', 'zh-Hant': '繁體中文', 'en': 'English',
             'en-US': 'English (US)', 'en-GB': 'English (UK)',
-            'ja': '日本語', 'ko': '한국어'}.get(code, code)
+            'ja': '日本語', 'ko': '한국어', 'id': 'Bahasa Indonesia'}.get(code, code)
 
 
 def select_tracks(request):

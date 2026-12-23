@@ -37,7 +37,7 @@ class SettingsPresenter(ViewState):
                          profileDraftSubtitleEnabled=False, profileDraftSubtitleAuto=False,
                          profileDraftSubtitleEmbed=False, profileDraftSubtitleFormat='srt',
                          profileDraftSubtitleLanguages=[], profileMessage='',
-                         ffmpegDescription=ffmpeg_description, saveVisible=False, saveText='',
+                         ffmpegDescription=ffmpeg_description, saveVisible=False, saveFailed=False, saveText='',
                          networkBusy=False, networkText='', networkSuccess=False, category=0,
                          archiveCount=0, archiveAvailable=True)
         self._tool_process = None
@@ -92,7 +92,7 @@ class SettingsPresenter(ViewState):
     @Slot(str, 'QVariant')
     def edit(self, name, value):
         editable = {'download_directory', 'theme', 'reduce_motion', 'ffmpeg_directory',
-                    'max_concurrent_downloads', 'proxy_mode', 'custom_proxy_url', 'concurrent_fragments', 'auto_check_updates', 'language',
+                    'max_concurrent_downloads', 'proxy_mode', 'custom_proxy_url', 'concurrent_fragments', 'auto_check_updates', 'language', 'engine_auto_check', 'engine_channel', 'engine_version_locked',
                     'prevent_duplicate_downloads', 'system_notifications'}
         if name not in editable or self._state[name] == value:
             return
@@ -127,6 +127,8 @@ class SettingsPresenter(ViewState):
                            proxy_mode=str(v['proxy_mode']), custom_proxy_url=v['custom_proxy_url'].strip(),
                            concurrent_fragments=int(v['concurrent_fragments']),
                            max_concurrent_downloads=int(v['max_concurrent_downloads']),
+                           engine_auto_check=bool(v['engine_auto_check']), engine_channel=v['engine_channel'],
+                           engine_version_locked=bool(v['engine_version_locked']),
                            auto_check_updates=bool(v['auto_check_updates']), use_cookies=bool(v['use_cookies']),
                            default_download_profile_id=str(v['defaultProfileId']),
                            custom_download_profiles=self._custom_profiles,
@@ -163,7 +165,7 @@ class SettingsPresenter(ViewState):
         self._save_message_id = message_id
         self._save_error = error
         params = {'message': error} if message_id == 'settings.save_failed' else None
-        self.update(saveVisible=True, saveText=self._t(message_id, params))
+        self.update(saveVisible=True, saveFailed=message_id == 'settings.save_failed', saveText=self._t(message_id, params))
 
     @Slot(str)
     def setDefaultProfile(self, profile_id):
@@ -284,8 +286,10 @@ class SettingsPresenter(ViewState):
         self.save_requested.emit(self.current_settings())
 
     def mark_saved(self, settings):
+        tool_changed = self._saved.ffmpeg_directory != settings.ffmpeg_directory
         self._saved = settings
-        self._refresh_tools()
+        if tool_changed:
+            self._refresh_tools()
         self._set_save_message('settings.saved')
         self._status_hide_timer.start()
 

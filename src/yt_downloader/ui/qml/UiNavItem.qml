@@ -11,9 +11,10 @@ UiButton {
     property color foreground: !enabled ? theme.state.disabled : selected ? theme.state.accent : theme.state.text
     Behavior on foreground { ColorAnimation { duration: motion.micro } }
     appearance: "nav"
+    hint: compact || label.truncated ? text : ""
     leftPadding: compact ? 14 : 12
     rightPadding: 12
-    implicitHeight: secondary ? Math.max(46, label.implicitHeight + 20) : 44
+    implicitHeight: secondary ? Math.max(38, label.implicitHeight + 12) : 44
     Accessible.role: Accessible.PageTab
     Accessible.selected: selected
     background: Rectangle {
@@ -26,7 +27,7 @@ UiButton {
         border.color: theme.state.accent
     }
     contentItem: RowLayout {
-        spacing: 10
+        spacing: 12
         ToolButton {
             Layout.preferredWidth: 20; Layout.preferredHeight: 20
             padding: 0; enabled: false; Accessible.ignored: true
@@ -39,7 +40,9 @@ UiButton {
             Layout.fillWidth: true
             visible: !navButton.compact
             text: navButton.text
-            font: navButton.font
+            font.family: navButton.font.family
+            font.pointSize: navButton.font.pointSize
+            font.weight: navButton.selected ? Font.DemiBold : Font.Normal
             color: navButton.foreground
             wrapMode: navButton.secondary ? Text.Wrap : Text.NoWrap
             elide: navButton.secondary ? Text.ElideNone : Text.ElideRight

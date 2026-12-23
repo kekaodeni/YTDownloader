@@ -5,350 +5,202 @@ import QtQuick.Layouts
 Item {
     id: root
     objectName: "downloadPage"
-    readonly property int taskCount: download.tasks ? download.tasks.count : 0
+    readonly property int taskCount: download.taskCount
+    component HeadingAction: UiButton {
+        id: action
+        required property real actionSpace
+        appearance: "quiet"
+        leftPadding: 9; rightPadding: 9; spacing: 7
+        icon.width: 17; icon.height: 17
+        palette.buttonText: theme.state.accent
+        TextMetrics { id: labelMetrics; text: action.text; font: action.font }
+        display: labelMetrics.advanceWidth + icon.width + spacing + leftPadding + rightPadding + 2 > actionSpace
+                 ? AbstractButton.IconOnly : AbstractButton.TextBesideIcon
+        hint: display === AbstractButton.IconOnly ? text : ""
+    }
     ColumnLayout {
         anchors.fill: parent; anchors.margins: root.width < 620 ? 20 : 32
-        spacing: 18
-        RowLayout {
-            Layout.fillWidth: true
-            ColumnLayout {
-                spacing: 6
-                UiText { text: i18n.messages["nav.download"]; role: "PageTitle" }
-                UiText { text: i18n.messages["download.subtitle"]; role: "Secondary"; color: theme.state.secondary }
+        spacing: 14
+        Item {
+            id: commandBar
+            Layout.rightMargin: 20; Layout.fillWidth: true
+            implicitHeight: Math.max(40, pageTitle.implicitHeight)
+            readonly property bool selecting: download.state.taskSelecting
+            // The two sets of actions occupy the same space. Fade through
+            // the canvas so that their labels never draw over one another.
+            property real modeProgress: selecting ? 1 : 0
+            Behavior on modeProgress { NumberAnimation { duration: motion.standard; easing.type: Easing.InOutSine } }
+            readonly property real normalAlpha: Math.max(0, 1 - modeProgress * 2)
+            readonly property real selectionAlpha: Math.max(0, modeProgress * 2 - 1)
+            UiText {
+                id: pageTitle; objectName: "downloadTitle"
+                anchors.verticalCenter: parent.verticalCenter
+                text: i18n.messages["nav.download"]; role: "PageTitle"
             }
-            Item { Layout.fillWidth: true }
-            UiText { text: root.taskCount > 0 ? i18n.messages["download.task_count"].replace("{count}", root.taskCount) : ""; role: "Caption"; color: theme.state.muted }
+            Shortcut {
+                sequence: "Escape"
+                enabled: commandBar.selecting && shell.state.page === 0 && dialogs.model.count === 0
+                onActivated: download.selectTasks(false)
+            }
+            HeadingAction {
+                objectName: "taskSelectDone"
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                actionSpace: commandBar.width - pageTitle.width - 12
+                icon.source: assetsBase + "icons/check_regular.svg"
+                text: i18n.messages["common.done"]
+                enabled: commandBar.selecting
+                opacity: commandBar.selectionAlpha; visible: opacity > 0
+                onClicked: download.selectTasks(false)
+            }
         }
-        MediaInputBar { controller: download }
+        Item {
+            Layout.fillWidth: true; Layout.rightMargin: 20
+            implicitHeight: mediaBar.implicitHeight
+            MediaInputBar {
+                id: mediaBar
+                resultWidth: reopen.visible ? reopen.width + 5 : 0
+                width: parent.width; controller: download
+                enabled: !commandBar.selecting
+                opacity: commandBar.normalAlpha; visible: opacity > 0
+                layer.enabled: opacity > 0 && opacity < 1
+            }
+            HeadingAction {
+                id: reopen; objectName: "reopenResult"
+                parent: mediaBar.resultHost
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                actionSpace: mediaBar.resultHost.parent.width - 240
+                icon.source: assetsBase + "icons/result_regular.svg"
+                text: i18n.messages["download.reopen"]
+                enabled: !commandBar.selecting && download.state.ready && !download.state.panelOpen
+                visible: enabled || opacity > 0
+                opacity: download.state.ready && !download.state.panelOpen ? 1 : 0
+                onClicked: download.setPanelOpen(true)
+            }
+            Rectangle {
+                objectName: "taskSelectionBar"
+                anchors.fill: parent
+                enabled: commandBar.selecting
+                opacity: commandBar.selectionAlpha; visible: opacity > 0
+                color: theme.state.surface; radius: 10; border.color: theme.state.stroke
+                RowLayout {
+                    anchors.fill: parent; anchors.margins: parent.width < 520 ? 10 : 16; spacing: 12
+                    CheckBox {
+                        id: allTasks
+                        objectName: "taskSelectAll"
+                        tristate: true
+                        checkState: !download.state.selectedTaskIds.length ? Qt.Unchecked
+                            : download.state.selectedTaskIds.length === download.state.removableTaskCount ? Qt.Checked : Qt.PartiallyChecked
+                        nextCheckState: function() { return checkState }
+                        onClicked: download.toggleAllTasks()
+                        implicitHeight: 38; padding: 0
+                        indicator: UiCheckIndicator { control: allTasks }
+                        text: i18n.messages["history.select_all"]
+                        contentItem: UiText { leftPadding: 28; text: allTasks.text; verticalAlignment: Text.AlignVCenter }
+                    }
+                    Rectangle { implicitWidth: 1; implicitHeight: 28; color: theme.state.stroke }
+                    ColumnLayout {
+                        Layout.fillWidth: true; Layout.minimumWidth: 0; spacing: 4
+                        UiText {
+                            Layout.fillWidth: true; role: "CardTitle"; wrapMode: Text.Wrap
+                            text: i18n.messages["collection.selected_count"].replace("{selected}", download.state.selectedTaskIds.length).replace("{total}", download.state.removableTaskCount)
+                        }
+                        UiText {
+                            Layout.fillWidth: true; role: "Caption"; color: theme.state.secondary
+                            text: i18n.messages["task.selection_hint"]; wrapMode: Text.Wrap
+                        }
+                    }
+                    UiDeleteButton {
+                        objectName: "taskRemoveSelected"
+                        text: commandBar.width < 510 ? "" : i18n.messages["task.remove_selected"]
+                        hint: i18n.messages["task.remove_selected"]
+                        enabled: download.state.selectedTaskIds.length > 0
+                        onClicked: download.removeSelectedTasks()
+                    }
+                }
+            }
+        }
         ListView {
             id: tasks
             objectName: "taskList"
             Layout.fillWidth: true; Layout.fillHeight: true
             model: download.tasks
-            spacing: 12; clip: true; reuseItems: true
+            spacing: 10; clip: true; reuseItems: true
             boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: UiScrollBar { onPressedChanged: if (pressed) wheel.stop() }
-            WheelSmoother { id: wheel; view: tasks }
-            UiListViewport { id: viewport; objectName: "viewportAnchor"; view: tasks; header: tasks.headerItem }
-            header: Column {
-                width: tasks.width - 20; spacing: 22
-                property alias resultCard: videoPanel
-                property alias disclosure: advancedToggle
-                Rectangle {
-                    id: videoPanel
-                    objectName: "videoPanel"
-                    // Keep the previous card's viewport while a replacement is
-                    // loading; only accepted metadata requests a new position.
-                    visible: download.state.ready || (download.state.busy && download.state.title.length > 0)
-                    width: parent.width; height: visible ? info.implicitHeight + 40 : 0
-                    color: theme.state.surface; radius: 14
-                    border.color: theme.state.stroke
-                    GridLayout {
-                        id: info
-                        anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 20
-                        columns: videoPanel.width >= 720 ? 2 : 1
-                        rowSpacing: 18; columnSpacing: 24
-                        Thumbnail {
-                            Layout.preferredWidth: info.columns === 2 ? 260 : -1
-                            Layout.fillWidth: info.columns === 1
-                            Layout.preferredHeight: info.columns === 2 ? 146 : Math.min(width * 9 / 16, 260)
-                            Layout.alignment: Qt.AlignTop
-                            source: download.state.thumbnail
-                        }
-                        ColumnLayout {
-                            Layout.fillWidth: true; spacing: 12
-                            UiText { objectName: "videoTitle"; Layout.fillWidth: true; text: download.state.title; role: "CardTitle"; wrapMode: Text.Wrap; maximumLineCount: 3; elide: Text.ElideRight }
-                            UiText { Layout.fillWidth: true; text: download.state.meta; color: theme.state.secondary; role: "Secondary"; elide: Text.ElideRight }
-                            ColumnLayout {
-                                Layout.fillWidth: true; spacing: 4; visible: !download.state.collection && download.state.archiveStatus.length > 0
-                                UiText { objectName: "archiveStatus"; text: download.state.archiveStatus; role: "Caption"; color: theme.state.success; wrapMode: Text.Wrap; Layout.fillWidth: true }
-                                UiText { text: download.state.archiveDetail; role: "Caption"; color: theme.state.secondary; wrapMode: Text.Wrap; Layout.fillWidth: true }
-                            }
-                            UiText { objectName: "compatibilityHint"; Layout.fillWidth: true; visible: text.length > 0; text: download.state.compatibilityHint; color: theme.state.muted; role: "Caption"; wrapMode: Text.Wrap }
-                            UiText { Layout.fillWidth: true; visible: text.length > 0; text: download.state.mediaHint; color: theme.state.secondary; role: "Caption"; wrapMode: Text.Wrap }
-                            UiText { text: i18n.messages["download.content"]; role: "Caption" }
-                            UiCombo { objectName: "modeCombo"; Layout.fillWidth: true; accessibleName: i18n.messages["download.content"]; model: [i18n.messages["download.mode.video_audio"], i18n.messages["download.mode.video_only"], i18n.messages["download.mode.audio_only"]]; currentIndex: ["video_audio", "video_only", "audio_only"].indexOf(download.state.mediaMode); onActivated: download.selectMode(["video_audio", "video_only", "audio_only"][currentIndex]) }
-                            UiText { Layout.fillWidth: true; visible: text.length > 0; text: download.state.modeHint; role: "Caption"; color: theme.state.secondary; wrapMode: Text.Wrap }
-                            UiText { objectName: "collectionQualityLabel"; text: download.state.mediaMode === "audio_only" ? i18n.messages["download.audio_format"] : download.state.collection && download.state.collectionQualityMode !== "RESOLVED_COMMON_FORMATS" ? i18n.messages["download.batch_quality"] : i18n.messages["download.quality"]; role: "Caption" }
-                            UiText { objectName: "formatSelectionHint"; Layout.fillWidth: true; visible: download.state.mediaMode !== "audio_only" && !download.state.collection; text: download.state.qualityAuto ? i18n.messages["download.quality_auto_hint"] : i18n.messages["download.quality_selected_hint"]; role: "Caption"; color: theme.state.secondary; wrapMode: Text.Wrap }
-                            UiCombo { objectName: download.state.collection ? "collectionQualityCombo" : "formatCombo"; visible: download.state.mediaMode !== "audio_only"; Layout.fillWidth: true; accessibleName: download.state.collection && download.state.collectionQualityMode !== "RESOLVED_COMMON_FORMATS" ? i18n.messages["download.batch_quality"] : i18n.messages["download.quality"]; model: download.state.collection ? download.state.collectionQualityLabels : download.state.formats; currentIndex: download.state.collection ? download.state.collectionQualityIndex : download.state.formatIndex; onActivated: download.state.collection ? download.selectCollectionQuality(currentIndex) : download.selectFormat(currentIndex) }
-                            UiCombo { objectName: "audioCodecCombo"; visible: download.state.mediaMode === "audio_only"; Layout.fillWidth: true; accessibleName: i18n.messages["download.audio_format"]; model: [i18n.messages["download.audio_original_recommended"], "M4A", "MP3", "Opus", "FLAC"]; currentIndex: ["original", "m4a", "mp3", "opus", "flac"].indexOf(download.state.audioCodec); onActivated: download.selectAudio(["original", "m4a", "mp3", "opus", "flac"][currentIndex], download.state.audioQuality) }
-                            UiText { text: i18n.messages["download.audio_quality"]; role: "Caption"; visible: download.state.mediaMode === "audio_only" }
-                            UiCombo { visible: download.state.mediaMode === "audio_only"; enabled: download.state.audioCodec !== "original" && download.state.audioCodec !== "flac"; Layout.fillWidth: true; accessibleName: i18n.messages["download.audio_quality"]; model: [i18n.messages["download.audio_original"], "320 kbps", "256 kbps", "192 kbps", "128 kbps"]; currentIndex: ["original", "320", "256", "192", "128"].indexOf(download.state.audioQuality); onActivated: download.selectAudio(download.state.audioCodec, ["original", "320", "256", "192", "128"][currentIndex]) }
-                            UiText { text: i18n.messages["download.subtitles"]; role: "Caption" }
-                            RowLayout { Layout.fillWidth: true; spacing: 12; visible: download.state.subtitleEnabled
-                                UiText { text: download.state.subtitleManualStatus; role: "Caption"; color: theme.state.secondary }
-                                UiText { text: download.state.subtitleAutoStatus; role: "Caption"; color: theme.state.secondary }
-                            }
-                            UiSwitch { objectName: "subtitleEnabled"; text: i18n.messages["download.subtitles_action"]; enabled: download.state.subtitleCanDownload; checked: download.state.subtitleEnabled; onToggled: download.setSubtitleOption("enabled", checked) }
-                            UiText { Layout.fillWidth: true; visible: download.state.subtitleCapability === "NONE"; text: i18n.messages["download.no_subtitles"]; role: "Caption"; color: theme.state.secondary; wrapMode: Text.Wrap }
-                            ColumnLayout {
-                                Layout.fillWidth: true; spacing: 8; visible: download.state.subtitleEnabled
-                                UiSwitch { objectName: "subtitleAuto"; visible: download.state.subtitleCapability === "MANUAL_AND_AUTO"; text: i18n.messages["download.auto_subtitles"]; enabled: download.state.subtitleCanAuto; checked: download.state.subtitleAuto; onToggled: download.setSubtitleOption("auto", checked) }
-                                UiText { visible: download.state.subtitleCapability === "AUTO_ONLY"; text: i18n.messages["download.auto_subtitles_only"]; role: "Caption"; color: theme.state.secondary }
-                                ListView {
-                                    Layout.fillWidth: true; Layout.preferredHeight: Math.min(count * 38, 190)
-                                    clip: true; reuseItems: true; boundsBehavior: Flickable.StopAtBounds
-                                    model: download.state.subtitleChoices
-                                    delegate: UiSwitch { required property var modelData; width: ListView.view.width - 20; text: modelData.name; checked: modelData.selected; onToggled: download.selectSubtitle(modelData.code, checked) }
-                                    ScrollBar.vertical: UiScrollBar {}
-                                }
-                                UiText { text: i18n.messages["download.subtitle_format"]; role: "Caption" }
-                                UiCombo { objectName: "subtitleFormat"; enabled: download.state.subtitleCanFormat; Layout.preferredWidth: 280; accessibleName: i18n.messages["download.subtitle_format"]; model: ["SRT", "VTT"]; currentIndex: download.state.subtitleFormat === "srt" ? 0 : 1; onActivated: download.selectSubtitleFormat(currentIndex === 0 ? "srt" : "vtt") }
-                                UiSwitch { objectName: "subtitleEmbed"; visible: download.state.subtitleCanEmbed; text: i18n.messages["download.embed_subtitle"]; checked: download.state.subtitleEmbed; enabled: download.state.subtitleCanEmbed; onToggled: download.setSubtitleOption("embed", checked) }
-                                UiText { Layout.fillWidth: true; visible: download.state.subtitleEnabled; text: download.state.subtitleEmbed ? i18n.messages["download.embed_subtitle_hint"] : i18n.messages["download.subtitle_separate_hint"]; role: "Caption"; color: theme.state.secondary; wrapMode: Text.Wrap }
-                                UiText { Layout.fillWidth: true; text: download.state.subtitleEmbedHint; visible: text.length > 0 && download.state.subtitleCapability !== "NONE"; role: "Caption"; color: theme.state.secondary; wrapMode: Text.Wrap }
-                            }
-                            SettingField {
-                                objectName: "filenameField"
-                                Layout.fillWidth: true; visible: !download.state.collection; label: i18n.messages["download.filename"]
-                                UiField { objectName: "filenameInput"; Layout.fillWidth: true; implicitHeight: 40; Accessible.name: i18n.messages["download.filename"]; placeholderText: i18n.messages["download.filename"]; text: download.state.filename; onTextEdited: download.setField("filename", text) }
-                            }
-                            SettingField {
-                                objectName: "directoryField"
-                                Layout.fillWidth: true; visible: true; label: i18n.messages["download.save_location"]
-                                RowLayout {
-                                    Layout.fillWidth: true; spacing: 8
-                                    UiField { objectName: "directoryInput"; Layout.fillWidth: true; implicitHeight: 40; Accessible.name: i18n.messages["download.directory"]; text: download.state.directory; onTextChanged: if (text !== download.state.directory) download.setField("directory", text) }
-                                    UiButton { text: i18n.messages["common.browse"]; hint: i18n.messages["download.save_location"]; onClicked: download.browse_requested() }
-                                }
-                            }
-                            UiText { Layout.fillWidth: true; visible: download.state.collection; text: i18n.messages["collection.filename_hint"]; role: "Caption"; color: theme.state.secondary }
-                            ColumnLayout {
-                                Layout.fillWidth: true; visible: download.state.collection; spacing: 8
-                                RowLayout {
-                                    Layout.fillWidth: true; spacing: 14
-                                    CheckBox {
-                                        id: collectionSelectAll
-                                        objectName: "collectionSelectAll"
-                                        text: i18n.messages["history.select_all"]
-                                        tristate: true
-                                        checkState: download.state.collectionSelectState
-                                        nextCheckState: function() { return download.state.collectionSelectState }
-                                        enabled: download.state.collectionVisibleSelectableCount > 0
-                                        Accessible.name: i18n.messages["history.select_all"]
-                                        Accessible.description: checkState === Qt.Checked ? i18n.messages["history.selection.all"] : checkState === Qt.PartiallyChecked ? i18n.messages["history.selection.partial"] : i18n.messages["history.selection.unselected"]
-                                        onClicked: download.selectAllEntries(checkState !== Qt.Checked)
-                                    }
-                                    UiText { text: i18n.messages["collection.selected_count"].replace("{selected}", download.state.selectedCount).replace("{total}", download.state.collectionSelectableCount); role: "Caption"; color: theme.state.secondary }
-                                    Item { Layout.fillWidth: true }
-                                    UiCombo {
-                                        objectName: "collectionFilter"
-                                        Layout.preferredWidth: Math.min(implicitWidth, 190)
-                                        accessibleName: i18n.messages["playlist.filter"]
-                                        model: [i18n.messages["playlist.filter_all"], i18n.messages["playlist.filter_new"], i18n.messages["playlist.downloaded"]]
-                                        currentIndex: ["all", "not_downloaded", "downloaded"].indexOf(download.state.collectionFilter)
-                                        onActivated: download.selectCollectionFilter(["all", "not_downloaded", "downloaded"][currentIndex])
-                                    }
-                                }
-                                UiText { Layout.fillWidth: true; visible: download.state.skippedDownloadedCount > 0; role: "Caption"; color: theme.state.secondary; wrapMode: Text.Wrap; text: i18n.messages["playlist.skipped"].replace("{count}", download.state.skippedDownloadedCount) }
-                                UiText { Layout.fillWidth: true; visible: collectionList.count === 0; role: "Caption"; color: theme.state.secondary; wrapMode: Text.Wrap; text: i18n.messages["playlist.empty_filter"] }
-                                ListView {
-                                    id: collectionList
-                                    objectName: "collectionItems"
-                                    Layout.fillWidth: true; Layout.preferredHeight: Math.min(count * 76, 380)
-                                    model: download.filteredEntries; clip: true; reuseItems: true
-                                    boundsBehavior: Flickable.StopAtBounds; spacing: 3
-                                    ScrollBar.vertical: UiScrollBar {}
-                                    delegate: Rectangle {
-                                        required property var item
-                                        width: ListView.view.width - 20; height: 72; radius: 8
-                                        color: item.selected ? theme.state.selection : rowHover.hovered ? theme.state.subtle : "transparent"
-                                        border.color: item.selected ? theme.state.accent : "transparent"
-                                        RowLayout {
-                                            z: 1
-                                            anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10; spacing: 10
-                                            CheckBox {
-                                                id: entryCheck
-                                                objectName: "collectionEntryCheck-" + item.index
-                                                enabled: !item.unavailable
-                                                checked: item.selected
-                                                Accessible.name: item.title
-                                                onClicked: download.selectEntry(item.index, !item.selected)
-                                            }
-                                            Thumbnail { Layout.preferredWidth: 64; Layout.preferredHeight: 40; source: item.thumbnail; visible: parent.width > 380 }
-                                            ColumnLayout {
-                                                Layout.fillWidth: true; spacing: 3
-                                                UiText { objectName: "collectionEntryTitle-" + item.index; Layout.fillWidth: true; text: item.title; elide: Text.ElideRight; maximumLineCount: 1 }
-                                                UiText { Layout.fillWidth: true; text: item.archiveDetail || item.detail; role: "Caption"; color: theme.state.secondary; elide: Text.ElideRight }
-                                            }
-                                            UiText { text: i18n.messages[item.statusKey] || ""; role: "Caption"; color: item.downloaded ? theme.state.accent : theme.state.secondary }
-                                        }
-                                        HoverHandler { id: rowHover }
-                                        ToolTip.visible: rowHover.hovered && item.archiveTooltip.length > 0
-                                        ToolTip.text: item.archiveTooltip
-                                        TapHandler {
-                                            id: entryTap
-                                            acceptedButtons: Qt.LeftButton
-                                            onTapped: function(point) {
-                                                if (!item.unavailable && point.position.x > entryCheck.width + 24)
-                                                    download.selectEntry(item.index, !item.selected)
-                                            }
-                                        }
-                                    }
-                                }
-                                UiText { Layout.fillWidth: true; text: i18n.messages["collection.guidance"]; wrapMode: Text.Wrap; role: "Caption"; color: theme.state.secondary }
-                            }
-                            UiDisclosure {
-                                id: advancedToggle
-                                label: i18n.messages["download.advanced"]
-                                expanded: download.state.advancedExpanded
-                                onClicked: { viewport.prepare(advancedToggle, download.state.advancedExpanded ? advancedPanel.height + 16 : 0); download.setAdvancedToggle("advancedExpanded", !download.state.advancedExpanded) }
-                            }
-                            Rectangle {
-                                id: advancedPanel
-                                objectName: "advancedOptionsPanel"
-                                Layout.fillWidth: true
-                                visible: download.state.advancedExpanded
-                                implicitHeight: visible ? panelContent.implicitHeight + 28 : 0
-                                color: theme.state.elevated
-                                radius: 12
-                                border.width: 1
-                                border.color: theme.state.stroke
-                                ColumnLayout {
-                                    id: panelContent
-                                    anchors.fill: parent
-                                    anchors.margins: 14
-                                    spacing: 16
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        visible: !download.state.collection
-                                        spacing: 8
-                                        UiText { text: i18n.messages["clip.title"]; role: "SectionTitle" }
-                                        UiSettingToggle {
-                                            id: clipToggle
-                                            objectName: "clipEnabled"
-                                            label: i18n.messages["clip.range_toggle"]
-                                            checked: download.state.clipEnabled
-                                            onChanged: function(value) { viewport.prepare(clipToggle, value ? 0 : clipFields.implicitHeight); download.setAdvancedToggle("clipEnabled", value) }
-                                        }
-                                        Item {
-                                            objectName: "clipFieldsContainer"
-                                            Layout.fillWidth: true
-                                            Layout.preferredHeight: download.state.clipEnabled ? clipFields.implicitHeight : 0
-                                            clip: true
-                                            ColumnLayout {
-                                                id: clipFields
-                                                width: parent.width
-                                                spacing: 8
-                                                opacity: download.state.clipEnabled ? 1 : 0
-                                                enabled: download.state.clipEnabled
-                                                Behavior on opacity { NumberAnimation { duration: motion.standard } }
-                                                GridLayout {
-                                                    Layout.fillWidth: true
-                                                    columns: width >= 560 ? 2 : 1
-                                                    columnSpacing: 14
-                                                    rowSpacing: 10
-                                                    ColumnLayout {
-                                                        Layout.fillWidth: true
-                                                        UiText { text: i18n.messages["clip.start"]; role: "Caption" }
-                                                        UiTimeField {
-                                                            objectName: "clipStart"
-                                                            Layout.fillWidth: true
-                                                            Accessible.name: i18n.messages["clip.start"]
-                                                            timecode: ({longFormat: download.state.clipLongFormat, value: download.state.clipStart})
-                                                            onValueEdited: function(value) { download.setAdvancedField("clipStart", value) }
-                                                        }
-                                                    }
-                                                    ColumnLayout {
-                                                        Layout.fillWidth: true
-                                                        UiText { text: i18n.messages["clip.end"]; role: "Caption" }
-                                                        UiTimeField {
-                                                            objectName: "clipEnd"
-                                                            Layout.fillWidth: true
-                                                            Accessible.name: i18n.messages["clip.end"]
-                                                            timecode: ({longFormat: download.state.clipLongFormat, value: download.state.clipEnd})
-                                                            onValueEdited: function(value) { download.setAdvancedField("clipEnd", value) }
-                                                        }
-                                                    }
-                                                    UiText {
-                                                        objectName: "clipError"
-                                                        Layout.fillWidth: true
-                                                        Layout.columnSpan: 2
-                                                        visible: download.state.clipError.length > 0
-                                                        text: download.state.clipError
-                                                        role: "Caption"
-                                                        color: theme.state.accent
-                                                        wrapMode: Text.Wrap
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                    Rectangle { Layout.fillWidth: true; height: 1; color: theme.state.stroke; opacity: 0.65 }
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 8
-                                        UiText { text: i18n.messages["postprocess.title"]; role: "SectionTitle" }
-                                        UiSettingToggle {
-                                            objectName: "embedThumbnail"
-                                            label: i18n.messages["postprocess.embed_thumbnail"]
-                                            checked: download.state.embedThumbnail
-                                            onChanged: function(value) { download.setAdvancedToggle("embedThumbnail", value) }
-                                        }
-                                        UiSettingToggle {
-                                            objectName: "embedMetadata"
-                                            label: i18n.messages["postprocess.embed_metadata"]
-                                            checked: download.state.embedMetadata
-                                            onChanged: function(value) { download.setAdvancedToggle("embedMetadata", value) }
-                                        }
-                                        UiSettingToggle {
-                                            objectName: "embedChapters"
-                                            label: i18n.messages["postprocess.embed_chapters"]
-                                            checked: download.state.embedChapters
-                                            onChanged: function(value) { download.setAdvancedToggle("embedChapters", value) }
-                                        }
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            visible: download.state.mediaMode !== "audio_only"
-                                            spacing: 14
-                                            UiText { Layout.fillWidth: true; text: i18n.messages["postprocess.remux"]; role: "Body"; elide: Text.ElideRight }
-                                            UiCombo {
-                                                objectName: "remuxContainer"
-                                                Layout.preferredWidth: 220
-                                                Layout.minimumWidth: 160
-                                                Layout.maximumWidth: 240
-                                                accessibleName: i18n.messages["postprocess.remux"]
-                                                property var values: ["", "mp4", "mkv", "webm"]
-                                                model: [i18n.messages["postprocess.original"], "MP4", "MKV", "WebM"]
-                                                currentIndex: Math.max(0, values.indexOf(download.state.remuxContainer))
-                                                onActivated: download.setAdvancedField("remuxContainer", values[currentIndex])
-                                            }
-                                        }
-                                    }
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        visible: download.state.mediaSite === "youtube" && !download.state.collection
-                                        spacing: 8
-                                        UiText { text: i18n.messages["postprocess.sponsorblock_title"]; role: "SectionTitle" }
-                                        UiSettingToggle {
-                                            objectName: "sponsorblockMark"
-                                            label: i18n.messages["postprocess.sponsorblock_mark"]
-                                            checked: download.state.sponsorblockMark
-                                            onChanged: function(value) { download.setAdvancedToggle("sponsorblockMark", value) }
-                                        }
-                                    }
-                                }
-                            }
-                            UiText { objectName: "technicalSummary"; Layout.fillWidth: true; text: download.state.technical; color: theme.state.muted; role: "Caption"; wrapMode: Text.Wrap }
-                            RowLayout {
-                                Layout.fillWidth: true
-                                Item { Layout.fillWidth: true }
-                                UiButton { objectName: "downloadButton"; text: download.state.collection ? i18n.messages["collection.start_download"].replace("{count}", download.state.selectedCount) : download.state.archiveDuplicate ? i18n.messages["archive.download_again"] : i18n.messages["download.start"]; icon.source: assetsBase + "icons/arrow_download_regular.svg"; appearance: "primary"; enabled: download.state.ready && (download.state.collection ? download.state.selectedCount > 0 : download.state.formats.length > 0 && download.state.clipValid) && !download.state.busy; onClicked: download.requestDownload() }
-                            }
-                        }
+            ScrollBar.vertical: UiScrollBar { onPressedChanged: if (pressed) { wheel.stop(); viewport.takeControl() } }
+            WheelSmoother { id: wheel; view: tasks; onStarted: viewport.takeControl() }
+            UiListViewport { id: viewport; view: tasks; header: tasks.headerItem }
+            onDraggingChanged: if (dragging) viewport.takeControl()
+            Keys.priority: Keys.AfterItem
+            Keys.onPressed: function(event) {
+                if (event.key === Qt.Key_PageDown || event.key === Qt.Key_PageUp ||
+                    event.key === Qt.Key_Home || event.key === Qt.Key_End) {
+                    const distance = event.key === Qt.Key_Home || event.key === Qt.Key_End
+                        ? tasks.contentHeight : Math.max(1, tasks.height - 80)
+                    wheel.move(event.key === Qt.Key_Home || event.key === Qt.Key_PageUp ? -distance : distance, true)
+                    event.accepted = true
+                }
+            }
+            Connections {
+                target: download
+                function onTaskRowsChanging() { wheel.stop(); viewport.prepareRows() }
+            }
+            Connections {
+                target: shell
+                function onScrollToTopRequested() { wheel.stop(); viewport.positionAt(tasks.headerItem) }
+            }
+            // Reserve only the disappearing height so the list cannot clamp
+            // the offset halfway through an empty-queue collapse.
+            footer: Item { width: tasks.width; height: viewport.boundaryReserve + viewport.collapseExtent }
+            header: Item {
+                width: tasks.width - 20
+                height: panel.height + heading.height + 8 + 10 * panel.reveal
+                DownloadPanel {
+                    id: panel
+                    width: parent.width
+                    view: tasks; anchorController: viewport; wheelController: wheel
+                    onVisibleChanged: if (!visible && reopen.enabled && shell.state.page === 0) reopen.forceActiveFocus()
+                    Shortcut {
+                        sequence: "Escape"
+                        enabled: !download.state.taskSelecting && panel.opened && shell.state.page === 0 && dialogs.model.count === 0
+                        onActivated: download.setPanelOpen(false)
                     }
-                    opacity: visible ? 1 : 0
-                    Behavior on opacity { NumberAnimation { duration: motion.standard } }
                 }
                 RowLayout {
-                    visible: root.taskCount > 0 || videoPanel.visible
-                    width: parent.width
-                    UiText { text: i18n.messages["download.tasks"]; role: "SectionTitle" }
+                    id: heading
+                    width: parent.width; height: Math.max(38, implicitHeight)
+                    y: panel.height + 10 * panel.reveal
+                    spacing: 10
+                    UiText {
+                        id: taskTitle
+                        Layout.minimumWidth: 0; Layout.maximumWidth: Math.max(0, heading.width - taskBadge.width - 72)
+                        text: i18n.messages["download.tasks"]; role: "SectionTitle"; elide: Text.ElideRight
+                    }
+                    Rectangle {
+                        id: taskBadge; objectName: "taskCountBadge"
+                        visible: root.taskCount > 0
+                        implicitWidth: Math.max(26, countLabel.implicitWidth + 14); implicitHeight: 24
+                        radius: 12; color: theme.state.selection
+                        UiText {
+                            id: countLabel; anchors.centerIn: parent
+                            text: root.taskCount; role: "Numeric"; color: theme.state.accent
+                            Accessible.name: i18n.messages["download.task_count"].replace("{count}", root.taskCount)
+                        }
+                    }
                     Item { Layout.fillWidth: true }
-                    UiText { text: i18n.messages["download.task_history_hint"]; role: "Caption"; color: theme.state.muted; visible: parent.width > 520 }
+                    HeadingAction {
+                        objectName: "taskMultiSelect"
+                        actionSpace: heading.width - taskTitle.width - taskBadge.width - 3 * heading.spacing
+                        enabled: !commandBar.selecting && !download.state.busy && download.state.removableTaskCount > 0
+                        opacity: !download.state.busy && download.state.removableTaskCount > 0 ? commandBar.normalAlpha : 0
+                        visible: opacity > 0
+                        text: i18n.messages["task.multi"]
+                        icon.source: assetsBase + "icons/checklist_regular.svg"
+                        hint: display === AbstractButton.IconOnly ? text : i18n.messages["task.selection_hint"]
+                        onClicked: download.selectTasks(true)
+                    }
                 }
-                Item { width: 1; height: root.taskCount > 0 || videoPanel.visible ? 2 : 0 }
             }
             delegate: Item {
                 id: taskDelegate
@@ -362,47 +214,30 @@ Item {
                     width: parent.width
                     sourceComponent: taskDelegate.item.kind === "summary" ? summaryComponent : taskComponent
                 }
-                ListView.onRemove: enabled = false
-                ListView.onReused: { enabled = true; opacity = 1; entranceOffset = 0 }
+                // Let ListView position variable-height rows immediately, even
+                // when a status change resizes a card during its entrance.
+                ListView.onAdd: entrance.restart()
+                ListView.onReused: { entrance.stop(); opacity = 1; entranceOffset = 0 }
+                ParallelAnimation {
+                    id: entrance
+                    NumberAnimation { target: taskDelegate; property: "opacity"; from: 0; to: 1; duration: motion.standard; easing.type: motion.easing }
+                    NumberAnimation { target: taskDelegate; property: "entranceOffset"; from: motion.categoryOffset; to: 0; duration: motion.movement; easing.type: motion.easing }
+                }
                 Component { id: taskComponent; TaskCard { item: taskDelegate.item; width: taskDelegate.width } }
                 Component { id: summaryComponent; BatchSummary { item: taskDelegate.item; width: taskDelegate.width } }
             }
-            footer: Item { width: tasks.width; height: viewport.boundaryReserve }
-            add: Transition { ParallelAnimation {
-                NumberAnimation { property: "opacity"; from: 0; to: 1; duration: motion.standard; easing.type: motion.easing }
-                NumberAnimation { property: "entranceOffset"; from: motion.reduced ? 0 : 6; to: 0; duration: motion.movement; easing.type: motion.easing }
-            } }
-            remove: Transition { NumberAnimation { property: "opacity"; to: 0; duration: motion.standard } }
-            displaced: Transition { NumberAnimation { property: "y"; duration: motion.movement; easing.type: motion.easing } }
-            Connections {
-                target: download
-                function onTaskRowsChanging() {
-                    viewport.prepareRows()
-                }
-                function onTaskRemoving(taskId) {
-                    if (tasks.count === 1 && download.state.ready)
-                        viewport.prepare(tasks.headerItem.disclosure, Math.max(0, tasks.contentHeight - tasks.headerItem.height), true)
-                }
-            }
             Column {
                 anchors.centerIn: parent; width: Math.min(340, parent.width - 32); spacing: 14
-                visible: !download.state.ready && !download.state.busy && root.taskCount === 0
+                opacity: !download.state.panelOpen && tasks.count === 0 && parent.height > implicitHeight + 80 ? 1 : 0
+                visible: opacity > 0
+                Behavior on opacity { NumberAnimation { duration: motion.fast } }
                 Rectangle {
-                    anchors.horizontalCenter: parent.horizontalCenter; width: 64; height: 64; radius: 20; color: theme.state.selection
-                    UiButton { anchors.centerIn: parent; icon.source: assetsBase + "icons/arrow_download_regular.svg"; icon.width: 28; icon.height: 28; appearance: "quiet"; selected: true; enabled: false; Accessible.ignored: true }
+                    anchors.horizontalCenter: parent.horizontalCenter; width: 56; height: 56; radius: 16; color: theme.state.selection
+                    ToolButton { anchors.centerIn: parent; icon.source: assetsBase + "icons/arrow_download_regular.svg"; icon.width: 26; icon.height: 26; icon.color: theme.state.accent; background: null; enabled: false; Accessible.ignored: true }
                 }
                 UiText { width: parent.width; text: i18n.messages["download.empty.title"]; role: "SectionTitle"; horizontalAlignment: Text.AlignHCenter }
                 UiText { width: parent.width; text: i18n.messages["download.empty.body"]; role: "Secondary"; color: theme.state.secondary; wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter }
             }
-        }
-    }
-    Connections {
-        target: shell
-        // Emitted only after the controller's generation gate accepts metadata.
-        function onScrollToTopRequested() {
-            wheel.stop()
-            tasks.cancelFlick()
-            viewport.positionAt(tasks.headerItem.resultCard)
         }
     }
 }

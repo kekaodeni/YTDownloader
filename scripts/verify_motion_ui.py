@@ -73,7 +73,7 @@ def main():
                 data['headerY'] = find(w, 'advancedOptionsToggle').mapToScene(QPointF()).y()
                 data['clipY'] = find(w, 'clipEnabled').mapToScene(QPointF()).y()
                 data['clipVisible'] = find(w, 'clipEnabled').isVisible()
-                data['reserve'] = find(w, 'viewportAnchor').property('boundaryReserve')
+                data['actionY'] = find(w, 'downloadButton').mapToScene(QPointF()).y()
             if name.endswith('settings'):
                 hosts = [find(w, f'settingsHost-{i}') for i in range(6)]
                 data['alphas'] = [h.opacity() for h in hosts]
@@ -102,8 +102,8 @@ def main():
             writer.shutdown(wait=True)
             assert all(result.result() for result in saved_frames)
         if geometry:
-            assert find(w, 'viewportAnchor').property('boundaryReserve') == 0
-            assert not find(w, 'viewportAnchor').property('mutating')
+            assert not view.property('followEnd')
+            assert max(f['actionY'] for f in frames) - min(f['actionY'] for f in frames) < 1
             # Boundary following may move the control continuously. Measure
             # steps and timestamps, not just the different endpoints.
             for key in ('headerY', 'clipY'):
@@ -136,7 +136,7 @@ def main():
         w._select_page(0)
         wait(300)
         record(theme + '-main', [lambda n=n: click(find(w, f'nav-{n}')) for n in (1, 2, 3, 0)])
-        w._select_page(2)
+        w._select_page(3)
         wait(300)
         record(theme + '-settings', [lambda n=n: click(find(w, f'settingsNav-{n}')) for n in range(1, 6)])
         w._select_page(0)
@@ -178,7 +178,7 @@ def main():
         reveal(w, 'clipEnabled', 140)
         wait(80)
         record(theme + '-empty-clip', [clip, clip], geometry=True)
-        w._select_page(2)
+        w._select_page(3)
         w.settings_page.setSetting('reduce_motion', True)
         w.settings_page.selectCategory(0)
         wait(300)

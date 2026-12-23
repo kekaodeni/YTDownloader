@@ -126,6 +126,9 @@ class SettingsService:
             custom_proxy_url=custom_proxy_url,
             concurrent_fragments=concurrent_fragments,
             max_concurrent_downloads=maximum,
+            engine_auto_check=data.get("engine_auto_check", True) is not False,
+            engine_channel="stable" if data.get("engine_channel") == "stable" else "nightly",
+            engine_version_locked=data.get("engine_version_locked") is True,
             auto_check_updates=bool(data.get("auto_check_updates", True)),
             use_cookies=(bool(data.get('use_cookies', False)) if source_schema >= 5
                          else bool(data.get('default_cookie_profile_id'))),
@@ -167,6 +170,8 @@ class SettingsService:
                 backup_temporary.unlink(missing_ok=True)
 
     def validate(self, settings: AppSettings) -> None:
+        if settings.engine_channel not in ('nightly', 'stable'):
+            raise ValueError('yt-dlp 更新渠道无效。')
         if settings.language not in SUPPORTED_LOCALES:
             raise ValueError('界面语言设置无效。')
         if settings.theme not in _THEMES:

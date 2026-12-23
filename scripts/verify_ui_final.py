@@ -83,7 +83,7 @@ def main():
                 data['outlines'] = history_border()
             else:
                 data['mainY'] = find(w, 'mainNavigation-selection').y()
-                data['settingsY'] = find(w, 'settingsNavigation-selection').y()
+                data['settingsX'] = find(w, 'settingsNavigation-selection').x()
             if writer:
                 futures.append(writer.submit(picture.save, str(folder/f'frame-{len(frames):04d}.png')))
             frames.append(data)
@@ -120,7 +120,7 @@ def main():
         w.theme.set_mode(theme)
         w._select_page(0)
         wait(250)
-        record(theme+'-navigation', [lambda n=n: click(find(w, f'nav-{n}')) for n in (1, 3, 0, 2)] +
+        record(theme+'-navigation', [lambda n=n: click(find(w, f'nav-{n}')) for n in (1, 2, 0, 3)] +
                [lambda n=n: click(find(w, f'settingsNav-{n}')) for n in (1, 2, 3, 4, 5, 0)])
         for category, name in enumerate(('appearance', 'download', 'cookies', 'network', 'update', 'tools')):
             QTest.mouseMove(w.root, QPointF(0, 0).toPoint())
@@ -224,7 +224,7 @@ def main():
         cases.append([theme, 'scrollbars', 'download / collection / profile / dialog'])
         w.download_page.show_video(media)
 
-        w._select_page(2)
+        w._select_page(3)
         for locale in ('ru-RU', 'es-ES', 'pt-BR'):
             w.settings_page.setSetting('language', locale)
             for width in (1200, 600):

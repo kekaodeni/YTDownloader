@@ -16,11 +16,28 @@ TextField {
     onTextChanged: theme.applyFont(control, "Body", text || placeholderText)
     onPlaceholderTextChanged: if (!text) theme.applyFont(control, "Body", placeholderText)
     selectByMouse: true
+    hoverEnabled: true
+    property bool parsing: false
+    readonly property bool showFocus: enabled && activeFocus && !parsing
+    readonly property int focusOutset: 2
     background: Rectangle {
-        radius: 8
+        radius: 6
         color: control.enabled ? theme.state.surface : theme.state.subtle
-        border.color: control.activeFocus ? theme.state.accent : control.hovered ? theme.state.muted : theme.state.stroke
-        border.width: control.activeFocus ? 2 : 1
-        Behavior on border.color { ColorAnimation { duration: motion.micro } }
+        border.width: 1
+        border.color: control.showFocus ? theme.state.accent
+                    : control.enabled && control.hovered ? Qt.tint(theme.state.controlStroke, Qt.alpha(theme.state.secondary, .36))
+                    : theme.state.controlStroke
+        Behavior on border.color { ColorAnimation { duration: motion.reduced ? 0 : motion.micro } }
+
+        // The outer stroke stays outside the text box and never affects layout.
+        Rectangle {
+            anchors.fill: parent; anchors.margins: -control.focusOutset
+            radius: parent.radius + control.focusOutset
+            color: "transparent"
+            border.width: control.focusOutset
+            border.color: theme.state.accent
+            opacity: control.showFocus ? (theme.state.dark ? .18 : .14) : 0
+            Behavior on opacity { NumberAnimation { duration: motion.reduced ? 0 : motion.micro } }
+        }
     }
 }

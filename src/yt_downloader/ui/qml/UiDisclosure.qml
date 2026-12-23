@@ -4,6 +4,7 @@ import QtQuick.Layouts
 
 Button {
     id: control
+    property string iconName: "settings"
     property string label: ""
     property bool expanded: false
 
@@ -19,7 +20,7 @@ Button {
     Accessible.name: label
     Accessible.description: expanded ? i18n.messages["download.advanced_expanded"] : i18n.messages["download.advanced_collapsed"]
     background: Rectangle {
-        radius: 8
+        radius: 5
         color: !control.enabled ? theme.state.subtle
              : control.down ? theme.state.stroke
              : control.hovered ? theme.state.subtle
@@ -30,11 +31,11 @@ Button {
     }
 
     contentItem: RowLayout {
-        spacing: 10
-        Image {
-            source: assetsBase + "icons/settings_regular.svg"
-            sourceSize.width: 18
-            sourceSize.height: 18
+        spacing: 12
+        ToolButton {
+            padding: 0; enabled: false; Accessible.ignored: true; background: null
+            icon.source: assetsBase + "icons/" + control.iconName + "_regular.svg"
+            icon.color: theme.state.text; icon.width: 18; icon.height: 18
             Layout.preferredWidth: 18
             Layout.preferredHeight: 18
             opacity: control.enabled ? 1 : 0.55
@@ -53,7 +54,7 @@ Button {
             Layout.preferredWidth: 14
             Layout.preferredHeight: 14
             rotation: control.expanded ? 0 : -90
-            Behavior on rotation { NumberAnimation { duration: motion.reduced ? 0 : motion.fast } }
+            Behavior on rotation { NumberAnimation { duration: motion.reduced ? 0 : motion.fast; easing.type: motion.easing } }
         }
     }
 }

@@ -91,8 +91,7 @@ def test_history_management_toolbar_groups_selection_and_hides_item_actions(quic
     page.set_records([_record(tmp_path, key, TaskStatus.COMPLETED) for key in ('one', 'two', 'three')])
     quick_window._select_page(1)
     run_frames(qapp)
-    item_actions = ('historyItemOpen', 'historyItemFolder', 'historyItemCopy',
-                    'historyItemCover', 'historyItemRetry')
+    item_actions = ('historyItemOpen', 'historyItemFolder', 'historyMore')
     assert all(find_item(quick_window, name).isVisible() for name in item_actions)
     assert not find_item(quick_window, 'historyManagementToolbar').isVisible()
 
@@ -302,8 +301,8 @@ def test_cookie_help_and_saved_profile_actions_have_button_treatment(quick_windo
     help_button = find_item(quick_window, 'cookiePrivacyHelp')
     edit_button = find_item(quick_window, 'cookieEdit-fixture')
     delete_button = find_item(quick_window, 'cookieDelete-fixture')
-    assert help_button.property('text') == '查看 Cookie 用途与隐私说明'
-    assert help_button.property('appearance') == 'normal'
+    assert help_button.property('text') == '隐私说明'
+    assert help_button.property('appearance') == 'quiet'
     assert delete_button.property('appearance') == 'danger'
     assert abs(edit_button.height() - delete_button.height()) < 1
 

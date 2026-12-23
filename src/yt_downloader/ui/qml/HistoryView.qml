@@ -6,15 +6,51 @@ Item {
     objectName: "historyPage"
     ColumnLayout {
         anchors.fill: parent; anchors.margins: root.width < 620 ? 20 : 32; spacing: 18
-        RowLayout { objectName: "historyHeader"; Layout.fillWidth: true; spacing: 6
-            UiText { text: i18n.messages["history.title"]; role: "PageTitle" }
+        RowLayout {
+            objectName: "historyHeader"; Layout.fillWidth: true; Layout.rightMargin: 20; spacing: 12
+            UiText {
+                text: i18n.messages["history.title"]; role: "PageTitle"
+                Layout.minimumWidth: 0; elide: Text.ElideRight
+            }
+            Rectangle {
+                implicitWidth: total.implicitWidth + 18; implicitHeight: 24
+                radius: 12; color: theme.state.selection
+                UiText { id: total; anchors.centerIn: parent; role: "Secondary"; color: theme.state.accent; text: history.model.count }
+            }
             Item { Layout.fillWidth: true }
-            UiButton { objectName: "historyManageButton"; visible: !history.state.managing; text: i18n.messages["history.manage"]; onClicked: history.manage(true) }
         }
-        UiText { Layout.fillWidth: true; text: i18n.messages["history.intro"]; role: "Secondary"; color: theme.state.secondary }
+        Flow {
+            id: historyActions
+            Layout.fillWidth: true; Layout.rightMargin: 20; spacing: 8
+            visible: !history.state.managing && history.model.count > 0
+            UiButton {
+                id: openButton; objectName: "historyItemOpen"; action: openAction
+                icon.source: assetsBase + "icons/open_regular.svg"; icon.width: 17; icon.height: 17
+            }
+            UiButton {
+                id: folderButton; objectName: "historyItemFolder"; action: folderAction
+                icon.source: assetsBase + "icons/folder_regular.svg"; icon.width: 17; icon.height: 17
+            }
+            UiButton {
+                id: more; objectName: "historyMore"; text: i18n.messages["common.more"]
+                icon.source: assetsBase + "icons/more_regular.svg"
+                enabled: history.state.selectedId.length > 0
+                onClicked: contextMenu.openAtButton(more, false, 4)
+            }
+            Item {
+                width: Math.max(0, historyActions.width - openButton.width - folderButton.width - more.width - manageButton.width - 4 * historyActions.spacing)
+                height: 1
+            }
+            UiButton {
+                id: manageButton; objectName: "historyManageButton"
+                text: i18n.messages["history.manage"]; appearance: "primary"
+                icon.source: assetsBase + "icons/preferences_regular.svg"; icon.width: 17; icon.height: 17
+                onClicked: history.manage(true)
+            }
+        }
         Flow {
             id: managementToolbar
-            objectName: "historyManagementToolbar"
+            objectName: "historyManagementToolbar"; Layout.rightMargin: 20
             Layout.fillWidth: true
             spacing: 10
             visible: history.state.managing
@@ -102,8 +138,8 @@ Item {
                 id: actionGroup
                 objectName: "historyActionGroup"
                 width: implicitWidth; height: 38; spacing: 10
-                UiButton { objectName: "historyDeleteSelected"; text: i18n.messages["history.delete_selected"]; appearance: "danger"; enabled: history.state.checkedCount > 0; onClicked: history.deleteChecked() }
-                UiButton { objectName: "historyClear"; text: i18n.messages["history.clear"]; onClicked: history.clearTerminal() }
+                UiDeleteButton { objectName: "historyDeleteSelected"; text: i18n.messages["history.delete_selected"]; enabled: history.state.checkedCount > 0; onClicked: history.deleteChecked() }
+                UiDeleteButton { objectName: "historyClear"; enabled: history.state.selectableCount > 0; text: i18n.messages["history.clear"]; onClicked: history.clearTerminal() }
                 UiButton { objectName: "historyManageToggle"; text: i18n.messages["common.done"]; appearance: "primary"; onClicked: history.manage(false) }
             }
         }
@@ -111,7 +147,7 @@ Item {
             id: list
             objectName: "historyList"
             Layout.fillWidth: true; Layout.fillHeight: true
-            model: history.model; reuseItems: true; clip: true; spacing: 5
+            model: history.model; reuseItems: true; clip: true; spacing: 10
             boundsBehavior: Flickable.StopAtBounds
             keyNavigationEnabled: true
             function syncSelectedIndex() {
@@ -146,16 +182,16 @@ Item {
                 Component.onCompleted: history.requestThumbnail(item.id)
                 onItemChanged: history.requestThumbnail(item.id)
                 ListView.onReused: history.requestThumbnail(item.id)
-                width: list.width - 20; height: row.implicitHeight + 24; radius: 10
+                width: list.width - 20; height: row.implicitHeight + 28; radius: 10
                 property bool rowSelected: history.state.managing ? item.checked : item.id === history.state.selectedId
                 property int rowCursorShape: hover.cursorShape
                 // Interpolate opaque theme colors; transparent black darkens
                 // the midpoint of an otherwise subtle hover transition.
-                color: rowSelected ? theme.state.selection : hover.hovered ? theme.state.subtle : theme.state.canvas
+                color: rowSelected ? theme.state.selection : hover.hovered ? theme.state.subtle : theme.state.surface
                 Behavior on color { ColorAnimation { duration: motion.micro } }
                 // Selection persists while menus/dialogs own keyboard focus.
-                border.width: rowSelected ? 1 : 0
-                border.color: theme.state.accent
+                border.width: 1
+                border.color: rowSelected ? Qt.tint(theme.state.stroke, Qt.alpha(theme.state.accent, .55)) : theme.state.stroke
                 Accessible.role: Accessible.ListItem
                 Accessible.name: item.title + "，" + i18n.messages[item.statusKey]
                 HoverHandler {
@@ -180,7 +216,7 @@ Item {
                         else history.select(item.id)
                     }
                 }
-                RowLayout { id: row; anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 12; spacing: 14
+                RowLayout { id: row; anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; anchors.margins: 14; spacing: root.width < 620 ? 10 : 16
                     CheckBox {
                         id: selectCheck
                         objectName: "historySelect-" + item.id
@@ -205,7 +241,8 @@ Item {
                             Text {
                                 anchors.centerIn: parent
                                 text: "✓"
-                                visible: selectCheck.checked
+                                opacity: selectCheck.checked ? 1 : 0
+                                Behavior on opacity { NumberAnimation { duration: motion.fast } }
                                 color: theme.state.onAccent
                                 font.pixelSize: 12
                                 font.weight: Font.Bold
@@ -215,9 +252,11 @@ Item {
                     }
                     Item {
                         Layout.preferredWidth: root.width < 620 ? 72 : 112
-                        Layout.preferredHeight: root.width < 620 ? 76 : 88
+                        Layout.preferredHeight: root.width < 620 ? 64 : 76
                         Thumbnail {
                             id: historyCover
+                            surround: historyRow.color
+                            decodeExtent: Math.max(parent.width, parent.height)
                             objectName: "historyCover-" + item.id
                             anchors.centerIn: parent
                             width: Math.min(parent.width, parent.height * sourceAspectRatio)
@@ -226,36 +265,87 @@ Item {
                             source: item.thumbnail; placeholder: i18n.messages["thumbnail.video"]
                         }
                     }
-                    ColumnLayout { Layout.fillWidth: true; spacing: 6
-                        UiText { objectName: "historyTitle-" + item.id; Layout.fillWidth: true; text: item.title; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight }
-                        UiText { objectName: "historySubtitle-" + item.id; Layout.fillWidth: true; text: item.subtitle; role: "Caption"; color: theme.state.secondary; elide: Text.ElideRight }
+                    ColumnLayout { Layout.fillWidth: true; Layout.minimumWidth: 0; spacing: 6
+                        UiText { role: "CardTitle"; objectName: "historyTitle-" + item.id; Layout.fillWidth: true; text: item.title; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight }
+                        UiText { objectName: "historySubtitle-" + item.id; Layout.fillWidth: true; text: item.subtitle + (item.date && /^\d{4}-\d{2}-\d{2}/.test(item.date) ? "    ·    " + item.date.slice(0, 10) : ""); role: "Caption"; color: theme.state.secondary; elide: Text.ElideRight }
                         UiText { objectName: "historyStatusMobile-" + item.id; visible: root.width < 620; text: i18n.messages[item.statusKey]; role: "Caption"; color: theme.state.secondary }
                     }
-                    UiText { objectName: "historyStatus-" + item.id; visible: root.width >= 620; text: i18n.messages[item.statusKey]; role: "Caption"; color: theme.state.secondary }
+                    Rectangle {
+                        visible: root.width >= 620
+                        readonly property color tone: item.statusCode === "COMPLETED" ? theme.state.success
+                            : item.statusCode === "FAILED" ? theme.state.danger
+                            : item.deletable ? theme.state.secondary : theme.state.accent
+                        implicitHeight: 26; implicitWidth: statusLabel.implicitWidth + 22
+                        radius: 13; color: Qt.tint(theme.state.surface, Qt.alpha(tone, .085))
+                        UiText {
+                            id: statusLabel; objectName: "historyStatus-" + item.id; anchors.centerIn: parent
+                            text: i18n.messages[item.statusKey]; role: "Caption"; color: parent.tone
+                        }
+                    }
+                    UiButton {
+                        objectName: "historyRowMore-" + item.id
+                        visible: !history.state.managing
+                        implicitWidth: 34; implicitHeight: 34
+                        leftPadding: 5; rightPadding: 5; appearance: "quiet"
+                        icon.source: assetsBase + "icons/more_regular.svg"
+                        Accessible.name: i18n.messages["common.more"] + " " + item.title
+                        onClicked: {
+                            history.prepareContext(item.id)
+                            contextMenu.openAtButton(this, true, 4)
+                        }
+                    }
                 }
             }
-            Column { anchors.centerIn: parent; width: parent.width; spacing: 10; visible: history.model.count === 0
+            Column { anchors.centerIn: parent; width: parent.width; spacing: 12; visible: history.model.count === 0
+                Rectangle {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: 56; height: 56; radius: 16; color: theme.state.selection
+                    UiGlyph { anchors.centerIn: parent; name: "history"; size: 26; tint: theme.state.accent }
+                }
                 UiText { width: parent.width; text: i18n.messages["history.empty.title"]; role: "SectionTitle"; horizontalAlignment: Text.AlignHCenter }
                 UiText { width: parent.width; text: i18n.messages["history.empty.body"]; role: "Secondary"; color: theme.state.secondary; wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter }
             }
         }
-        Flow { Layout.fillWidth: true; spacing: 8; visible: !history.state.managing
-            UiButton { objectName: "historyItemOpen"; text: i18n.messages["action.open_file"]; enabled: history.state.fileExists; onClicked: history.action("open") }
-            UiButton { objectName: "historyItemFolder"; text: i18n.messages["action.open_folder"]; enabled: history.state.fileExists; onClicked: history.action("folder") }
-            UiButton { objectName: "historyItemCopy"; text: i18n.messages["action.copy_link"]; enabled: history.state.selectedId.length > 0; onClicked: history.action("copy") }
-            UiButton { objectName: "historyItemCover"; text: i18n.messages["action.set_video_cover"]; enabled: history.state.fileExists; onClicked: history.action("cover") }
-            UiButton { objectName: "historyItemRetry"; text: i18n.messages["action.retry"]; enabled: history.state.selectedId.length > 0; onClicked: history.action("retry") }
+    }
+    Action { id: openAction; text: i18n.messages["action.open_file"]; enabled: history.state.fileExists; onTriggered: history.action("open") }
+    Action { id: folderAction; text: i18n.messages["action.open_folder"]; enabled: history.state.fileExists; onTriggered: history.action("folder") }
+    component HistoryCommand: UiMenuItem {
+        id: command
+        implicitHeight: 38
+        implicitWidth: commandLabel.implicitWidth + 70
+        contentItem: RowLayout {
+            spacing: 12
+            ToolButton {
+                enabled: false; Accessible.ignored: true; padding: 0; background: null
+                implicitWidth: 22; implicitHeight: 22
+                icon.source: command.icon.source; icon.color: command.icon.color
+                icon.width: 18; icon.height: 18
+            }
+            UiText {
+                id: commandLabel
+                Layout.fillWidth: true; Layout.minimumWidth: 0
+                text: command.text; color: command.foreground; elide: Text.ElideRight
+            }
         }
     }
     UiMenu {
         id: contextMenu; objectName: "historyMenu"
+        lightweight: true
+        implicitWidth: {
+            let w = 224
+            for (let i = 0; i < count; i++) {
+                const entry = itemAt(i)
+                if (entry) w = Math.max(w, entry.implicitWidth + 16)
+            }
+            return Math.min(w, root.width - 24)
+        }
         onClosed: list.forceActiveFocus()
-        UiMenuItem { text: i18n.messages["action.open_file"]; icon.source: assetsBase + "icons/open_regular.svg"; enabled: history.state.fileExists; onTriggered: history.action("open") }
-        UiMenuItem { text: i18n.messages["action.open_folder"]; icon.source: assetsBase + "icons/folder_regular.svg"; enabled: history.state.fileExists; onTriggered: history.action("folder") }
-        UiMenuItem { text: i18n.messages["action.copy_link"]; icon.source: assetsBase + "icons/link_regular.svg"; onTriggered: history.action("copy") }
-        UiMenuItem { text: i18n.messages["action.redownload"]; icon.source: assetsBase + "icons/retry_regular.svg"; onTriggered: history.action("retry") }
-        UiMenuItem { text: i18n.messages["action.set_video_cover"]; icon.source: assetsBase + "icons/image_regular.svg"; enabled: history.state.fileExists; onTriggered: history.action("cover") }
+        HistoryCommand { action: openAction; icon.source: assetsBase + "icons/open_regular.svg" }
+        HistoryCommand { action: folderAction; icon.source: assetsBase + "icons/folder_regular.svg" }
+        HistoryCommand { text: i18n.messages["action.copy_link"]; icon.source: assetsBase + "icons/link_regular.svg"; onTriggered: history.action("copy") }
+        HistoryCommand { text: i18n.messages["action.redownload"]; icon.source: assetsBase + "icons/retry_regular.svg"; onTriggered: history.action("retry") }
+        HistoryCommand { text: i18n.messages["action.set_video_cover"]; icon.source: assetsBase + "icons/image_regular.svg"; enabled: history.state.fileExists; onTriggered: history.action("cover") }
         UiMenuSeparator { }
-        UiMenuItem { objectName: "historyContextDelete"; text: history.state.managing && history.state.checkedCount > 1 ? i18n.messages["history.delete_selected"] : i18n.messages["action.delete_record"]; destructive: true; icon.source: assetsBase + "icons/delete_regular.svg"; enabled: history.state.canDelete; onTriggered: history.action("delete") }
+        HistoryCommand { objectName: "historyContextDelete"; text: history.state.managing && history.state.checkedCount > 1 ? i18n.messages["history.delete_selected"] : i18n.messages["action.delete_record"]; destructive: true; enabled: history.state.canDelete; onTriggered: { contextMenu.close(); history.action("delete") } }
     }
 }

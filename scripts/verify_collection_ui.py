@@ -63,15 +63,13 @@ def find_visual(window, name):
 
 
 def settle_viewport(window):
-    # Metadata acceptance schedules a scroll-to-top transaction. Finish its
-    # rendered layout before assigning the next test scroll position.
-    anchor = find_visual(window, 'viewportAnchor')
     for _ in range(30):
         window.grab()
         wait(25)
-        if not anchor.property('pending') and not anchor.property('mutating'):
+        panel = window.root.findChild(QObject, 'downloadPanel')
+        if panel.property('opened') and panel.property('reveal') == 1:
             return
-    raise RuntimeError('Collection viewport did not finish positioning')
+    raise RuntimeError('Collection panel did not open')
 
 
 def bring_item_into_view(window, name, *, y=260):
@@ -83,7 +81,9 @@ def bring_item_into_view(window, name, *, y=260):
     if task_list is not None:
         point = item.mapToScene(QPointF(item.width() / 2, item.height() / 2))
         content_y = float(task_list.property("contentY"))
-        task_list.setProperty("contentY", content_y + point.y() - y)
+        end = max(0, task_list.property("contentHeight") - task_list.height())
+        origin = task_list.property("originY")
+        task_list.setProperty("contentY", min(origin + end, max(origin, content_y + point.y() - y)))
         wait(180)
     return item
 
@@ -127,19 +127,7 @@ def main():
         download_button = find_visual(window, "downloadButton")
         button_bottom = download_button.mapToScene(QPointF(download_button.width(), download_button.height())).y()
         if button_bottom > window.root.height() + 1:
-            task_list = find_visual(window, "taskList")
-            task_list.setProperty("contentY", float(task_list.property("contentY"))
-                                  + button_bottom - window.root.height() + 20)
-            wait(180)
-            button_bottom = download_button.mapToScene(
-                QPointF(download_button.width(), download_button.height())).y()
-            if button_bottom > window.root.height() + 1:
-                window.grab().save(str(args.output / 'collection-scroll-failure.png'))
-                raise RuntimeError(f"Collection primary button remains clipped after scrolling: "
-                                   f"buttonBottom={button_bottom}, windowHeight={window.root.height()}, "
-                                   f"viewHeight={task_list.height()}, contentY={task_list.property('contentY')}, "
-                                   f"originY={task_list.property('originY')}, contentHeight={task_list.property('contentHeight')}, "
-                                   f"pending={find_visual(window, 'viewportAnchor').property('pending')}")
+            raise RuntimeError(f"Collection download action clipped at {button_bottom}")
         save(window, args.output / f"{theme}-bilibili-collection.png")
 
         window.download_page.show_video(youtube)
@@ -178,6 +166,8 @@ def main():
                 page.fail_task(request.task_id, TaskStatus.FAILED)
             else:
                 page.update_task(DownloadProgress(request.task_id, TaskStatus.PENDING))
+        page.setPanelOpen(False)
+        wait(300)
         collection_task_ids = [f"collection-{theme}-{index}" for index in range(len(youtube.entries))]
         if not all(task_id in page.cards for task_id in collection_task_ids):
             raise RuntimeError("Collection children were not registered as standard tasks")
@@ -187,7 +177,7 @@ def main():
         max_y = max(0.0, float(task_list.property("contentHeight")) - float(task_list.property("height")))
         visible_task = None
         for fraction in (0, .25, .5, .75, 1):
-            task_list.setProperty("contentY", max_y * fraction)
+            task_list.setProperty("contentY", task_list.property("originY") + max_y * fraction)
             wait(100)
             visible_task = next((find_visual(window, f"task-{task_id}") for task_id in collection_task_ids
                                  if find_visual(window, f"task-{task_id}") is not None

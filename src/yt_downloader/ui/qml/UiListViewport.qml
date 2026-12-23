@@ -20,6 +20,9 @@ QtObject {
     property real renderedMutationContent: -1
     property real boundaryReserve: 0
     property real boundaryTarget: 0
+    property real collapseStart: 0
+    property real collapseExtent: 0
+    property real collapseEnd: 0
     property bool finishingBoundary: false
     property bool removingLastTask: false
     property bool removalAnimating: false
@@ -47,7 +50,49 @@ QtObject {
         }
     }
 
+    function takeControl() {
+        // User movement has precedence over a pending layout correction.
+        if (mutating || boundary.running) {
+            boundary.stop()
+            layoutHold.stop()
+            collapseExtent = 0
+            removalHold.stop()
+            mutating = false
+            bottomAnchored = false
+            boundaryReserve = 0
+        }
+        pending = false
+        target = null
+        offset = view.contentY - view.originY
+        headerHeight = header.height
+    }
+    // Multiple frames may be presented between two geometry animation ticks.
+    // Hold the bottom anchor until the entire disclosure animation has finished.
+    property Timer layoutHold: Timer {
+        interval: motion.geometry + 12
+        onTriggered: {
+            if (anchor.removingLastTask) {
+                anchor.view.Window.window.update()
+                return
+            }
+            anchor.restore()
+            if (anchor.collapseExtent > 0) {
+                // Removing the temporary footer resets contentY in a later
+                // empty-list polish. Keep the logical offset until that pass.
+                anchor.offset = anchor.collapseEnd
+                anchor.finishingBoundary = true
+                anchor.pending = true
+                anchor.collapseExtent = 0
+                anchor.restore()
+                anchor.view.Window.window.update()
+            } else {
+                anchor.mutating = false
+                anchor.settle()
+            }
+        }
+    }
     function prepare(item, shrinkingHeight = 0, removingLast = false) {
+        if (!removingLast) layoutHold.restart()
         rowsChanging = false
         boundary.stop()
         finishingBoundary = false
@@ -72,7 +117,12 @@ QtObject {
         // Empty lists have no task below the disclosure to anchor to. Preserve
         // the clicked control, reserving shrinkage only for this transaction.
         bottomAnchored = !removingLast && view.count > 0 && maximum > 0 && bottomDistance <= 6
-        if (view.count === 0 || removingLast) boundaryReserve = Math.max(0, shrinkingHeight)
+        if (removingLast) boundaryReserve = Math.max(0, shrinkingHeight)
+        // In an empty list, shrink the offset together with the content.
+        // Do not wait a second transition before moving the viewport.
+        collapseStart = offset
+        collapseEnd = Math.max(0, maximum - shrinkingHeight)
+        collapseExtent = !removingLast && view.count === 0 && offset > collapseEnd ? shrinkingHeight : 0
         schedule()
     }
 
@@ -108,14 +158,12 @@ QtObject {
         // Only release bookkeeping after the corrected geometry was rendered.
         // Position changes happen synchronously in geometry handlers, never
         // here or on the following frame.
-        if (!mutating) return
+        if (!mutating || layoutHold.running) return
         if (removingLastTask && removalAnimating) return
         // A frame can swap before ListView has polished the resized header.
         // Keep the transaction until changed geometry has rendered stably.
         // Rows can also change height during a download, so do not require
         // the content delta to equal only the header delta.
-        const headerDelta = header.height - mutationHeaderHeight
-        if (!rowsChanging && !removingLastTask && !finishingBoundary && Math.abs(headerDelta) < 0.5) return
         if (renderedMutationHeader !== header.height || renderedMutationContent !== view.contentHeight) {
             renderedMutationHeader = header.height
             renderedMutationContent = view.contentHeight
@@ -156,6 +204,7 @@ QtObject {
     }
     property Connections frame: Connections {
         target: anchor.view.Window.window
+        enabled: anchor.mutating
         function onFrameSwapped() { anchor.finishMutation() }
     }
     function restore() {
@@ -163,7 +212,12 @@ QtObject {
         // originY and contentHeight can notify separately in one polish pass.
         // Keep the desired logical offset until both have settled; clamping
         // that stored value against an intermediate height loses the anchor.
-        const desired = bottomAnchored ? maximum - bottomDistance : offset
+        let desired = bottomAnchored ? maximum - bottomDistance : offset
+        if (mutating && collapseExtent > 0) {
+            const delta = Math.max(0, mutationHeaderHeight - header.height)
+            desired = collapseStart - (collapseStart - collapseEnd) * Math.min(1, delta / collapseExtent)
+            offset = desired
+        }
         positioning = true
         view.contentY = view.originY + Math.max(0, Math.min(desired, maximum))
         positioning = false

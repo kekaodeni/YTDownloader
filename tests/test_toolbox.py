@@ -67,12 +67,12 @@ def test_toolbox_has_shared_parser_and_secondary_navigation(quick_window, qapp):
     quick_window._select_page(2)
     run_frames(qapp)
     assert find_item(quick_window, 'toolboxPage').isVisible()
-    assert find_item(quick_window, 'toolboxNavigation').property('count') == 3
+    assert find_item(quick_window, 'toolboxNavigation').property('count') == 2
     assert find_item(quick_window, 'toolbox-urlInput').isVisible()
     quick_window.toolbox_page.show_video(resolve_metadata(dict(id='one', title='One'), 'https://example.org/video'))
     run_frames(qapp)
     assert find_item(quick_window, 'toolbox-thumbnailPanel').isVisible()
-    click_item(quick_window, find_item(quick_window, 'toolboxNav-1'))
+    click_item(quick_window, find_item(quick_window, 'toolboxMode-1'))
     run_frames(qapp)
     assert find_item(quick_window, 'toolbox-subtitlePanel').isVisible()
 
@@ -190,3 +190,81 @@ def test_toolbox_preview_worker_delivers_actual_image_to_presenter(qapp, qtbot, 
     qtbot.waitUntil(lambda: page.state['thumbnail'].startswith('image://') and not controller.is_busy)
     assert page._preview_cache[page._preview_url] == page.state['thumbnail']
     controller.shutdown()
+
+
+def test_toolbox_modes_keep_parsed_media_cookie_and_choices(quick_window, qapp, tmp_path):
+    from dataclasses import replace
+    from conftest import find_item, run_frames, click_item
+    from yt_downloader.core.models import AuthState
+    from test_download_service import _request
+    page = quick_window.toolbox_page
+    quick_window._select_page(2)
+    page.setCookieEnabled(True)
+    url = 'https://www.bilibili.com/video/BV1LiCtzeE9p/'
+    page.set_url(url)
+    video = replace(_request(tmp_path).video, url=url, extractor_key='BiliBili',
+                    auth_state=AuthState.INVALID, cookie_used=True)
+    page.show_video(video)
+    page.setToolSubtitleFormat('ass')
+    requests = []
+    page.parse_requested.connect(requests.append)
+    run_frames(qapp, 400)
+    for button in ('toolboxMode-1', 'toolboxMode-0', 'toolboxNav-1', 'toolboxNav-0'):
+        click_item(quick_window, find_item(quick_window, button))
+        run_frames(qapp, 320)
+    assert page.state['category'] == 1 and page.video is video
+    assert not requests and page.state['toolSubtitleFormat'] == 'ass'
+    assert page.state['url'] == url and page.state['cookieAuthInvalid']
+    assert find_item(quick_window, 'toolbox-cookieNotice').isVisible()
+    assert '按游客权限解析' in find_item(quick_window, 'toolbox-cookieAuthWarning').property('text')
+
+
+def test_toolbox_forwards_auth_evidence_on_failure(quick_window):
+    from yt_downloader.core.errors import AppError, ErrorContext
+    from yt_downloader.workers.toolbox_controller import ToolboxController
+    page = quick_window.toolbox_page
+    page.setCookieEnabled(True)
+    page.set_url('https://www.bilibili.com/video/BV1LiCtzeE9p/')
+    controller = ToolboxController(page, None, None)
+    token = controller.gate.begin(page.state['url'])
+    controller._metadata_error(token, AppError('AUTH_REQUIRED', '请登录', '',
+                               ErrorContext(auth_state='INVALID', cookie_used=True)))
+    assert page.state['cookieAuthInvalid']
+    assert '登录失效' in page.state['cookieAuthStatus']
+
+
+def test_both_tool_requests_share_one_parse_and_cookie_profile(quick_window, tmp_path):
+    from dataclasses import replace
+    from test_unified_cookie_auth import profile
+    from yt_downloader.core.models import AuthState
+
+    page = quick_window.toolbox_page
+    config = profile('example.org')
+    url = 'https://example.org/watch'
+    page.set_cookie_state((config,))
+    page.setCookieEnabled(True)
+    page.set_url(url)
+    parsed, requests = [], []
+    page.parse_requested.connect(parsed.append)
+    page.tool_requested.connect(requests.append)
+    page.requestParse()
+    assert page.state['cookieAuthStatus'] == quick_window.download_page._t(
+        'download.cookie_verifying', {'site': page._cookie_site_name()})
+    video = resolve_metadata(dict(id='one', title='One', thumbnails=[
+        dict(url='https://example.org/cover.jpg', width=1280, height=720)],
+        subtitles={'en': [dict(ext='srt', data='sample')]}), url)
+    page.show_video(replace(video, auth_state=AuthState.VALID, cookie_used=True))
+    page.setField('directory', str(tmp_path))
+    page.requestTool()
+    page.selectCategory(1)
+    page.selectToolSubtitle('en', True)
+    page.requestTool()
+    page.toggleAsset(0)
+    page.requestTool()
+    assert parsed == [url]
+    assert [r.tool for r in requests] == ['thumbnail', 'subtitles', 'both']
+    assert requests[2].thumbnail_url == requests[0].thumbnail_url
+    assert requests[2].subtitle_languages == requests[1].subtitle_languages
+    assert all(r.cookie_profile == config and r.output_directory == tmp_path for r in requests)
+    assert requests[0].thumbnail_url.endswith('cover.jpg')
+    assert requests[1].subtitle_languages == ('en',)

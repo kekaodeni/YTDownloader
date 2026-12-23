@@ -21,6 +21,7 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--hz',type=int,required=True)
     parser.add_argument('--output',type=Path,required=True)
+    parser.add_argument('--desktop-benchmark', action='store_true')
     args=parser.parse_args()
     user=ctypes.windll.user32
     original=Mode();original.size=ctypes.sizeof(Mode)
@@ -37,8 +38,13 @@ def main():
     print(f'Testing {args.hz} Hz; original {original.freq} Hz will be restored',flush=True)
     try:
         if user.ChangeDisplaySettingsExW(None,ctypes.byref(target),None,4,None)!=0:raise RuntimeError('Cannot set temporary mode')
-        result=subprocess.run([sys.executable,str(Path(__file__).with_name('verify_quick_ui.py')),'--output',str(args.output),'--motion-seconds','17'],timeout=90)
-        return result.returncode
+        if args.desktop_benchmark:
+            script = Path(__file__).with_name('benchmark_desktop.py')
+            command = [sys.executable, str(script), str(args.output), '--inline', '--repeat-navigation', '4']
+        else:
+            script = Path(__file__).with_name('verify_quick_ui.py')
+            command = [sys.executable, str(script), '--output', str(args.output), '--motion-seconds', '17']
+        return subprocess.run(command, timeout=90).returncode
     finally:
         status=user.ChangeDisplaySettingsExW(None,ctypes.byref(original),None,4,None)
         restored=Mode();restored.size=ctypes.sizeof(Mode)

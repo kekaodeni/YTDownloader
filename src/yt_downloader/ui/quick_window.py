@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 import logging
+import sys
 from pathlib import Path
 
-from PySide6.QtCore import QObject, Property, QTimer, QUrl, Signal, Slot
-from PySide6.QtGui import QDesktopServices, QGuiApplication, QIcon
-from PySide6.QtQml import QQmlApplicationEngine, QQmlComponent
+from PySide6.QtCore import QCoreApplication, QEvent, QObject, Property, Qt, QTimer, QUrl, Signal, Slot
+from PySide6.QtGui import QColor, QDesktopServices, QGuiApplication, QIcon, QWheelEvent
+from PySide6.QtQml import QQmlApplicationEngine, QQmlComponent, QJSValue
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtQuick import QQuickWindow
 
@@ -25,6 +26,39 @@ from yt_downloader.ui.quick_cookies import CookiePresenter
 from yt_downloader.ui.localization import Translator
 
 PROJECT_URL = 'https://github.com/kekaodeni/YTDownloader'
+
+def _colorref(color: str) -> int:
+    rgb = QColor(color)
+    return rgb.red() | (rgb.green() << 8) | (rgb.blue() << 16)
+
+
+class QuickCatalog(QObject):
+    """Convert the active catalog once per language, not per QML binding."""
+
+    changed = Signal()
+
+    def __init__(self, engine, translator):
+        super().__init__(engine)
+        self._translator = translator
+        self._refresh()
+        translator.catalogChanged.connect(self._refresh)
+
+    @Slot()
+    def _refresh(self):
+        self._messages = self.parent().toScriptValue(self._translator.messages)
+        self.changed.emit()
+
+    @Property(QJSValue, notify=changed)
+    def messages(self):
+        return self._messages
+
+    @Property('QVariantList', constant=True)
+    def languages(self):
+        return self._translator.languages
+
+    @Slot(str, result=str)
+    def sourceText(self, source):
+        return self._translator.sourceText(source)
 
 
 class MainWindow(ViewState):
@@ -67,6 +101,8 @@ class MainWindow(ViewState):
         self.i18n.languageChanged.connect(self.history_page.refresh_localized)
         self.settings_page = SettingsPresenter(settings, ytdlp_version=ytdlp_version,
                                                ffmpeg_description=ffmpeg_description, translator=self.i18n, parent=self)
+        from yt_downloader.ui.engine_update import EngineUpdateService
+        self.engines = EngineUpdateService(self)
         self.settings_page.language_changed.connect(self.i18n.setLanguage)
         self.settings_page.changed.connect(self._sync_motion)
         self.cookies.editor_requested.connect(self._open_cookie_editor)
@@ -85,10 +121,11 @@ class MainWindow(ViewState):
         self.engine.warnings.connect(self._qml_warning)
         self.engine.addImageProvider('thumbnails', self.images)
         context = self.engine.rootContext()
+        self._catalog = QuickCatalog(self.engine, self.i18n)
         for name, value in (('shell', self), ('theme', self.theme), ('download', self.download_page),
                             ('toolbox', self.toolbox_page),
                             ('browserCompanion', self.browser_companion),
-                            ('history', self.history_page), ('settings', self.settings_page), ('dialogs', self.dialogs), ('cookies', self.cookies), ('i18n', self.i18n)):
+                            ('history', self.history_page), ('engines', self.engines), ('settings', self.settings_page), ('dialogs', self.dialogs), ('cookies', self.cookies), ('i18n', self._catalog)):
             context.setContextProperty(name, value)
         context.setContextProperty('assetsBase', QUrl.fromLocalFile(str(resource_path('assets')) + '/'))
         motion_component = QQmlComponent(self.engine, QUrl.fromLocalFile(str(Path(__file__).parent / 'qml' / 'MotionTokens.qml')))
@@ -101,6 +138,11 @@ class MainWindow(ViewState):
         if not self.engine.rootObjects():
             raise RuntimeError('无法加载界面：' + '\n'.join(self.qml_warnings))
         self.root = self.engine.rootObjects()[0]
+        self.theme.theme_changed.connect(self._set_backdrop)
+        self._style_hints = QGuiApplication.styleHints()
+        self._accessibility = self._style_hints.accessibility()
+        self._accessibility.contrastPreferenceChanged.connect(self._refresh_frame)
+        self.root.installEventFilter(self)
         self.cookies.pickRequested.connect(self._open_cookie_picker)
         # Basic controls finish their native font initialization after the
         # component tree is loaded; apply the fallback stack after that pass.
@@ -138,6 +180,21 @@ class MainWindow(ViewState):
         self.cookies._editor_session = self.dialogs.cookie_editor(
             profile, save, test, lambda: self.cookies.pickRequested.emit())
 
+    def eventFilter(self, watched, event):
+        # Qt Quick drops update-phase wheel events with no angular delta
+        # before delivering them to the scene, even with a real pixelDelta.
+        # Resend just that sample once, retaining device, position and pixels.
+        if (event.type() == QEvent.Type.Wheel and event.phase() == Qt.ScrollUpdate
+                and event.angleDelta().isNull() and not event.pixelDelta().isNull()):
+            sample = QWheelEvent(event.position(), event.globalPosition(), event.pixelDelta(),
+                                 event.angleDelta(), event.buttons(), event.modifiers(),
+                                 Qt.NoScrollPhase, event.inverted(), event.source(), event.pointingDevice())
+            sample.setTimestamp(event.timestamp())
+            QCoreApplication.sendEvent(watched, sample)
+            event.setAccepted(sample.isAccepted())
+            return True
+        return False
+
     def _apply_qml_typography(self):
         if self._disposed:
             return
@@ -172,6 +229,7 @@ class MainWindow(ViewState):
             self.root.hide()
             self.browser_companion.close()
             self.history_page.close()
+            self.engines.close()
             self.settings_page.close_tools()
             shiboken6.delete(self.engine)
 
@@ -191,15 +249,60 @@ class MainWindow(ViewState):
 
     @Slot(int)
     def _select_page(self, index):
-        if 0 <= index < 5:
+        if index == 4:  # Preserve existing preview and error-action deep links.
+            self.settings_page.selectCategory(4)
+            index = 3
+        if 0 <= index < 4:
             self.update(page=index)
 
     def apply_theme(self, _theme):
         # QML consumes the single semantic palette directly.
         pass
 
+    @Slot()
+    def _refresh_frame(self):
+        self._set_backdrop(self.theme.resolved_mode)
+
+    @Slot(str)
+    def _set_backdrop(self, mode):
+        if self._disposed or sys.platform != "win32" or QGuiApplication.platformName() != "windows":
+            return
+        build = sys.getwindowsversion().build
+        if build < 22000:
+            return
+        import ctypes as ct
+        try:
+            hwnd = ct.c_void_p(int(self.root.winId()))
+            dwm = ct.windll.dwmapi
+            def attribute(key, value):
+                arg = ct.c_uint32(value)
+                return dwm.DwmSetWindowAttribute(hwnd, key, ct.byref(arg), ct.sizeof(arg)) == 0
+            # Immersive dark mode alone can still leave a light system backdrop
+            # when the app and Windows use different color schemes.
+            dark = mode == "dark"
+            contrast = self._accessibility.contrastPreference()
+            high_contrast = contrast == Qt.ContrastPreference.HighContrast
+            attribute(20, dark)  # DWMWA_USE_IMMERSIVE_DARK_MODE
+            mica = False
+            if build >= 22621:
+                use_mica = not dark and not high_contrast
+                margins = (ct.c_int * 4)(*([-1 if use_mica else 0] * 4))
+                backdrop = attribute(38, 2 if use_mica else 1)  # MAINWINDOW / NONE
+                extended = dwm.DwmExtendFrameIntoClientArea(hwnd, ct.byref(margins)) == 0
+                mica = use_mica and backdrop and extended
+            palette = self.theme.state
+            custom = dark and not high_contrast
+            default = 0xFFFFFFFF  # DWMWA_COLOR_DEFAULT restores system colors.
+            attribute(34, _colorref(palette["stroke"]) if custom else default)
+            attribute(35, _colorref(palette["canvas"]) if custom else default)
+            attribute(36, _colorref(palette["text"]) if custom else default)
+            self.root.setProperty("mica", mica)
+        except (OSError, AttributeError):
+            self.root.setProperty("mica", False)
+
     def show(self):
         self.root.show()
+        self._refresh_frame()
 
     def show_notification(self, title, body):
         self.update(notificationVisible=True, notificationTitle=title, notificationBody=body)

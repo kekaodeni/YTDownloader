@@ -47,8 +47,8 @@ class DialogBridge(ViewState):
             self.sessionsChanged.emit()
             session.deleteLater()
 
-    def confirm(self, title, message, accept, callback, *, cancel='取消', folder_callback=None):
-        session = ConfirmSession(self, title, message, accept, callback, cancel, folder_callback)
+    def confirm(self, title, message, accept, callback, *, cancel='取消', folder_callback=None, removal=False):
+        session = ConfirmSession(self, title, message, accept, callback, cancel, folder_callback, removal=removal)
         session.show()
         return session
 
@@ -128,9 +128,9 @@ class DialogSession(ViewState):
 
 
 class ConfirmSession(DialogSession):
-    def __init__(self, bridge, title, message, accept, callback, cancel, folder_callback):
+    def __init__(self, bridge, title, message, accept, callback, cancel, folder_callback, *, removal=False):
         super().__init__(bridge, kind='confirm', title=title, modal=True,
-                         acceptText=accept, cancelText=cancel, hasFolder=folder_callback is not None)
+                         acceptText=accept, cancelText=cancel, hasFolder=folder_callback is not None, removal=removal)
         self.update(message=message)
         self.callback = callback
         self.folder_callback = folder_callback
@@ -205,6 +205,7 @@ class ErrorSession(DialogSession):
         'OPEN_COOKIE_MANAGER': 'download.manage_cookie',
         'REPARSE': 'download.reparse',
         'RETRY': 'action.retry',
+        'ENGINE_UPDATE': 'engine.update',
         'CHECK_APP_UPDATE': 'update.action_check',
         'CLOSE': 'common.close',
     }

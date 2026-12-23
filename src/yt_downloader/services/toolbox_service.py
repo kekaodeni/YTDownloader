@@ -1,5 +1,5 @@
 """Standalone media assets using the application's existing media services."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -43,6 +43,25 @@ class ToolboxService:
         if not directory.is_absolute():
             raise AppError('invalid_output', '请选择有效的绝对下载目录。', 'Invalid Toolbox output directory')
         directory.mkdir(parents=True, exist_ok=True)
+        if request.tool == 'both':
+            # One worker, one cancellation event. Keep successful files if the
+            # other asset fails, and surface the original error if neither saved.
+            files, failures, warnings = [], [], 0
+            for tool in ('thumbnail', 'subtitles'):
+                if cancel_event.is_set():
+                    raise OperationCancelled()
+                try:
+                    result = self.execute(replace(request, tool=tool), cancel_event)
+                except OperationCancelled:
+                    raise
+                except Exception as exc:
+                    failures.append(exc)
+                    continue
+                files.extend(result.files)
+                warnings += result.warning_count
+            if not files:
+                raise next((e for e in failures if isinstance(e, AppError)), failures[0])
+            return ToolResult(tuple(files), warnings + len(failures))
         if request.tool == 'thumbnail':
             return self._thumbnail(request, cancel_event)
         if request.tool != 'subtitles' or request.subtitle_format not in {'srt', 'vtt', 'ass'}:

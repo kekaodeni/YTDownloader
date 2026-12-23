@@ -57,9 +57,9 @@ class FontSpec:
 
 
 FONT_SPECS = {
-    FontRole.PAGE_TITLE: FontSpec(16.5, 400),
-    FontRole.SECTION_TITLE: FontSpec(12.0, 700),
-    FontRole.CARD_TITLE: FontSpec(11.25, 400),
+    FontRole.PAGE_TITLE: FontSpec(18.0, 600),
+    FontRole.SECTION_TITLE: FontSpec(12.75, 600),
+    FontRole.CARD_TITLE: FontSpec(11.25, 600),
     FontRole.BODY: FontSpec(10.5, 400),
     FontRole.FORM_LABEL: FontSpec(10.5, 400),
     FontRole.SECONDARY: FontSpec(9.75, 400),
@@ -72,7 +72,7 @@ FONT_SPECS = {
 _CHINESE_CANDIDATES = ("Microsoft YaHei UI", "Microsoft YaHei")
 _JAPANESE_CANDIDATES = ("Yu Gothic UI", "Meiryo")
 _KOREAN_CANDIDATES = ("Malgun Gothic",)
-_LATIN_CANDIDATES = ("Segoe UI", "Segoe UI Variable")
+_LATIN_CANDIDATES = ("Segoe UI Variable", "Segoe UI")
 _EMOJI_CANDIDATES = ("Segoe UI Emoji",)
 _NUMERIC_CANDIDATES = (
     "Segoe UI",

@@ -31,6 +31,12 @@ class ProgressEventCoalescer(QObject):
         if not self._timer.isActive():
             self._timer.start(0)
 
+    @Slot(str)
+    def discard(self, task_id):
+        # A queued same-stage update must never undo pause/cancel/completion.
+        self._pending.pop(task_id, None)
+        self._last_status.pop(task_id, None)
+
     @Slot()
     def flush(self) -> None:
         pending, self._pending = self._pending, {}

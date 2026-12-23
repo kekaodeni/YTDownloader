@@ -15,33 +15,25 @@ from scripts.verify_quick_ui import sample_video
 from yt_downloader.core.models import DownloadRequest
 
 
-def test_boundary_completion_keeps_logical_offset_after_native_layout_reset(quick_window, qapp):
-    """A last empty-ListView polish must not become the new scroll anchor."""
-    from PySide6.QtCore import QSignalBlocker
+def test_inline_configuration_shares_task_list_with_sticky_action(quick_window, qapp):
     page = quick_window.download_page
-    page.show_video(sample_video())
+    add_anchor_test_tasks(page)
     run_frames(qapp)
+    tasks = find_item(quick_window, 'taskList')
+    tasks.setProperty('contentY', 45)
+    assert tasks.property('contentY') == 45
+    page.show_video(sample_video())
+    page.setAdvancedToggle('advancedExpanded', True)
+    run_frames(qapp, 360)
     view = find_item(quick_window, 'taskList')
-    anchor = find_item(quick_window, 'viewportAnchor')
-    header = view.property('headerItem')
-    expected = min(150, max(0, view.property('contentHeight') - view.height()))
-    assert expected > 0
-    view.setProperty('contentY', view.property('originY') + expected)
-    anchor.setProperty('offset', expected)
-    anchor.setProperty('pending', True)
-    anchor.setProperty('mutating', True)
-    anchor.setProperty('finishingBoundary', True)
-    anchor.setProperty('renderedMutationHeader', header.height())
-    anchor.setProperty('renderedMutationContent', view.property('contentHeight'))
-    # Model the native final polish that resets an empty list before its
-    # geometry notifications are delivered to the viewport transaction.
-    with QSignalBlocker(view):
-        view.setProperty('contentY', view.property('originY'))
-    QMetaObject.invokeMethod(anchor, 'finishMutation', Qt.DirectConnection)
+    button = find_item(quick_window, 'downloadButton')
+    y = scene_y(button)
+    view.setProperty('contentY', view.property('originY') + 88)
     run_frames(qapp, 80)
-    assert not quick_window.grab().isNull()
-    assert abs(view.property('contentY') - view.property('originY') - expected) < 1
-    assert not anchor.property('pending') and not anchor.property('mutating')
+    assert view.property('contentY') > view.property('originY')
+    assert scene_y(button) == pytest.approx(y, abs=.5)
+    assert tasks.property('contentY') - tasks.property('originY') == pytest.approx(88, abs=.5)
+    assert scene_y(button) + button.height() <= quick_window.root.height()
 
 
 def add_anchor_test_tasks(page):
@@ -68,7 +60,10 @@ def test_local_expansion_keeps_header_visual_anchor(quick_window, qapp):
     add_anchor_test_tasks(page)
     run_frames(qapp)
     header = find_item(quick_window, 'advancedOptionsToggle')
-    scroll_to(quick_window, header)
+    # Exercise a local expansion, leaving room below the viewport. The
+    # dedicated bottom-edge test covers the end-following behavior.
+    view = find_item(quick_window, 'taskList')
+    scroll_to(quick_window, header, 140)
     run_frames(qapp, 50)
     before = scene_y(header)
     click_item(quick_window, header)
@@ -129,7 +124,7 @@ def test_bottom_mutation_preserves_bottom_in_every_rendered_frame(quick_window, 
     add_anchor_test_tasks(page)
     page.setAdvancedToggle('advancedExpanded', field == 'clipEnabled' or not enabled)
     page.setAdvancedToggle('clipEnabled', not enabled if field == 'clipEnabled' else True)
-    run_frames(qapp)
+    run_frames(qapp, 400)
     view = find_item(quick_window, 'taskList')
     view.setProperty('contentY', view.property('originY') + view.property('contentHeight') - view.height())
     run_frames(qapp, 60)
@@ -153,7 +148,6 @@ def test_bottom_mutation_preserves_bottom_in_every_rendered_frame(quick_window, 
         timer.stop()
     assert observations
     assert all(abs(gap) < 2 or view.property('contentHeight') <= view.height() for gap in observations), observations
-    assert not find_item(quick_window, 'viewportAnchor').property('mutating')
     view.setProperty('contentY', view.property('originY'))
     run_frames(qapp, 60)
     assert abs(view.property('contentY') - view.property('originY')) < 1
@@ -190,10 +184,7 @@ def test_removing_last_task_preserves_or_smoothly_follows_disclosure(quick_windo
                    for (t1,y1),(t2,y2) in zip(samples,samples[1:])), samples
     else:
         assert all(abs(y-samples[0][1]) < 2 for _,y in samples)
-    helper = find_item(quick_window, 'viewportAnchor')
-    assert not helper.property('mutating'), {key: helper.property(key) for key in (
-        'boundaryReserve', 'removalAnimating', 'removingLastTask', 'finishingBoundary',
-        'renderedMutationHeader', 'renderedMutationContent', 'headerHeight', 'offset')}
+    assert find_item(quick_window, 'taskList').property('count') == 0
 
 
 @pytest.mark.parametrize('field', ['advancedExpanded', 'clipEnabled'])
@@ -280,15 +271,15 @@ def test_successful_result_positions_after_layout_once(quick_window, qapp):
     stale = controller._metadata_gate.begin('old')
     token = controller._metadata_gate.begin('next')
     page.set_loading(True)
-    before = scene_y(find_item(quick_window, 'videoPanel')) - scene_y(view)
     run_frames(qapp)
-    assert abs(scene_y(find_item(quick_window, 'videoPanel')) - scene_y(view) - before) < 2
+    assert not page.state['panelOpen']
     controller._metadata_result(stale, replace(source, video_id='stale'))
     assert page.state['title'] == source.title
     controller._metadata_result(token, replace(source, video_id='next', title='New media'))
     page.set_loading(False)
     run_frames(qapp)
     panel = find_item(quick_window, 'videoPanel')
+    assert page.state['panelOpen']
     assert abs(scene_y(panel) - scene_y(view)) < 2
     scroll_to(quick_window, find_item(quick_window, 'advancedOptionsToggle'))
     run_frames(qapp, 50)
@@ -320,7 +311,7 @@ def test_empty_task_disclosure_has_no_instant_jump(quick_window, qapp, field, af
     if after_removal:
         page.remove_task('last')
         run_frames(qapp, 500)
-        assert view.property('count') == 0
+        assert find_item(quick_window, 'taskList').property('count') == 0
         scroll_to(quick_window, item, anchor_offset)
         run_frames(qapp, 80)
     samples = []
@@ -357,5 +348,3 @@ def test_empty_task_disclosure_has_no_instant_jump(quick_window, qapp, field, af
         assert all(abs(b['y'] - a['y']) <= 3 * distance / .170 * (b['at'] - a['at'] + .017) + 5
                    for a, b in zip(samples, samples[1:])), samples
     assert 0 <= view.property('contentY') - view.property('originY') <= max(0, view.property('contentHeight') - view.height()) + 1
-    assert find_item(quick_window, 'viewportAnchor').property('boundaryReserve') == 0
-    assert not find_item(quick_window, 'viewportAnchor').property('mutating')

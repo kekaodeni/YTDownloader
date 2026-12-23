@@ -39,7 +39,7 @@ def main():
     window.show()
     window.root.raise_()
     window.root.requestActivate()
-    window._select_page(2)
+    window._select_page(3)
     window.settings_page.setSetting('language', 'ja-JP')
     wait(350)
     assert abs(window.root.devicePixelRatio()-args.expected_dpr) < .02

@@ -65,9 +65,9 @@ def main():
         path=args.output/(name+'.png')
         if not window.grab().save(str(path)): raise RuntimeError(f'Could not save {path}')
         captures.append(str(path))
-    window.theme.set_mode('light'); window.settings_page.setSetting('language','zh-CN'); window._select_page(2); wait()
+    window.theme.set_mode('light'); window.settings_page.setSetting('language','zh-CN'); window._select_page(3); wait()
     snap('settings-language-zh-CN-light')
-    window.theme.set_mode('dark'); window.settings_page.setSetting('language','en-US'); window._select_page(2); wait()
+    window.theme.set_mode('dark'); window.settings_page.setSetting('language','en-US'); window._select_page(3); wait()
     snap('settings-en-US-dark')
     media=sample_video()
     media=replace(media,title='어려워? 어렵냐고!',extractor_key='Youtube')
@@ -127,7 +127,7 @@ def main():
         dialog.show(); wait(); snap('error-'+name+'-light'); dialog.reject(); wait(200)
         window.theme.set_mode('dark'); dialog=ErrorSession(error,'redacted report',window,title_text='Error',actions=actions,action_callbacks=callbacks)
         dialog.show(); wait(); snap('error-'+name+'-dark'); dialog.reject(); wait(200)
-    window.root.resize(800,700); window.theme.set_mode('light'); window._select_page(2)
+    window.root.resize(800,700); window.theme.set_mode('light'); window._select_page(3)
     for locale in ('ru-RU','es-ES','pt-BR'):
         window.settings_page.setSetting('language',locale); wait()
         for category,names in ((0,('languageField',)),(1,('defaultProfileRow','defaultDirectory'))):

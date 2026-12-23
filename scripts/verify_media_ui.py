@@ -141,10 +141,9 @@ def main():
                 reveal('modeCombo')
                 yield 200
                 snapshot(mode+'-'+media_mode+'-controls')
-                reveal('downloadButton')
                 yield 200
-                button=find('downloadButton');position=button.mapToItem(find('taskList'),QPointF(0,0))
-                assert 0 <= position.y() < find('taskList').height(), 'Download action is not scroll-reachable'
+                button=find('downloadButton');position=button.mapToScene(QPointF(0,0))
+                assert 0 <= position.y() <= window.root.height() - button.height(), 'Download action clipped'
                 snapshot(mode+'-'+media_mode+'-action')
             page.show_video(replace(source, subtitles=(SubtitleTrack('zh-Hans', 'vtt', 'https://example.org/sub'),),
                                     automatic_captions=(SubtitleTrack('en', 'vtt', 'https://example.org/auto', is_auto=True),)))
@@ -168,7 +167,7 @@ def main():
                                     entries=tuple(PlaylistEntry(str(i), i+1, 'Playlist · 项目 ' + str(i), 'https://example.org/'+str(i)) for i in range(50))))
             yield 300
             assert not find('downloadButton').property('enabled')
-            find('taskList').positionViewAtBeginning()
+            find('taskList').setProperty('contentY', find('taskList').property('originY'))
             yield 200
             snapshot(mode+'-collection-summary')
             page.selectAllEntries(True)
@@ -182,22 +181,24 @@ def main():
                 page.add_task(DownloadRequest(task_id, source, source.formats[0], Path('.'), task_id))
             page.update_task(DownloadProgress(task_ids[0], TaskStatus.DOWNLOADING_VIDEO, 42))
             page.fail_task(task_ids[1], TaskStatus.FAILED)
-            page.update(ready=False)
+            page.setPanelOpen(False)
             find('taskList').positionViewAtBeginning()
             yield 300
             snapshot(mode+'-collection-child-tasks')
-            window._select_page(3)
+            window._select_page(4)
             yield 400
             snapshot(mode+'-about')
-            window._select_page(2)
+            window._select_page(3)
+            window.settings_page.selectCategory(2)
             settings_top = find('settingsScroll')
             settings_top.setProperty('contentY', 0)
             yield 180
-            assert find('cookiePrivacyHelp').property('text') == '查看 Cookie 用途与隐私说明'
+            assert find('cookiePrivacyHelp').property('text') == '隐私说明'
             click('cookiePrivacyHelp')
             yield 250
-            assert find('dialog-info').property('visible')
-            find('dialog-info').property('session').reject()
+            assert find('cookiePrivacyDetails').isVisible()
+            assert not window.dialogs.sessions
+            click('cookiePrivacyHelp')
             yield 220
             # Exercise the actual create/edit/source-switch/delete controls.
             window.cookies.set_profiles(())
@@ -260,7 +261,7 @@ def main():
             yield 300
             assert any(p.source_type == 'file' for p in window.cookies.profiles)
             file_id = next(p.id for p in window.cookies.profiles if p.source_type == 'file')
-            assert find('cookiePrivacyHelp').property('appearance') == 'normal'
+            assert find('cookiePrivacyHelp').property('appearance') == 'quiet'
             assert find('cookieEdit-' + file_id).property('appearance') == 'normal'
             assert find('cookieDelete-' + file_id).property('appearance') == 'danger'
             click('cookieDelete-' + file_id)
@@ -324,7 +325,8 @@ def main():
             assert not history.state['managing'] and history.state['checkedCount'] == 0
             assert history.model.count == 0
             history.delete_many_requested.disconnect(delete_confirmed)
-            window._select_page(2)
+            window._select_page(3)
+            window.settings_page.selectCategory(2)
             settings_top.setProperty('contentY', max(0.0, float(settings_top.property('contentHeight')) - float(settings_top.property('height'))))
             yield 180
             retries = []
@@ -337,8 +339,9 @@ def main():
             page.setField('url', retry_url)
             window._select_page(0)
             page.set_cookie_parse_error('AUTH_REQUIRED', '此内容需要登录状态。')
-            assert find('cookieRetry').property('visible')
-            click('cookieRetry')
+            yield 300
+            assert find('parseButton').property('text') == window.i18n.messages['download.reparse']
+            click('parseButton')
             assert retries and retries[-1] == retry_url
             page.update(cookieAuthStatus='', cookieAuthWarning='', cookieAuthInvalid=False)
             window.update(recoveryVisible=True, recoveryBusy=True, recoveryText='正在恢复上一次未完成的更新…')

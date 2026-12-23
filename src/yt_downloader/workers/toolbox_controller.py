@@ -56,7 +56,9 @@ class ToolboxController(QObject):
     def _metadata_error(self, token, error):
         if self.gate.is_current(token):
             self.gate.finish(token)
-            self.page.set_cookie_parse_error(error.code, error.user_message)
+            self.page.set_cookie_parse_error(
+                error.code, error.user_message, auth_state=error.context.auth_state,
+                cookie_used=error.context.cookie_used)
             self.error.emit(error, self.page.requestParse)
 
     def execute(self, request):

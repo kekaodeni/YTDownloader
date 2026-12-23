@@ -13,6 +13,7 @@ MenuItem {
     font.weight: theme.fontWeight("Body")
     property bool pointerHovered: pointerHover.hovered
     HoverHandler { id: pointerHover }
+    icon.source: destructive ? assetsBase + "icons/delete_regular.svg" : ""
     icon.width: 18
     icon.height: 18
     icon.color: !enabled ? theme.state.disabled : destructive ? theme.state.danger : theme.state.secondary
@@ -23,9 +24,14 @@ MenuItem {
     Accessible.name: text
     background: Rectangle {
         radius: 6
+        id: menuHighlight
         objectName: "menuHighlight-" + control.text
         color: theme.state.selection
-        opacity: control.enabled && (control.highlighted || control.pointerHovered) ? 1 : 0
+        readonly property bool active: control.enabled && (control.highlighted || control.pointerHovered)
+        // Retire the old row even if its fade-in has not yet finished.
+        property real intensity: active ? 1 : 0
+        opacity: active ? intensity : 0
+        Behavior on intensity { NumberAnimation { duration: motion.micro; easing.type: motion.easing } }
         border.width: control.visualFocus ? 1 : 0
         border.color: theme.state.accent
     }

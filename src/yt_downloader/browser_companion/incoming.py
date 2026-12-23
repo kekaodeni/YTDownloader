@@ -12,7 +12,7 @@ class IncomingBrowserRequests(QObject):
         self.pending = deque()
         self.recent = {}
         self.timer = QTimer(self)
-        self.timer.setInterval(50)
+        self.timer.setInterval(150)
         self.timer.timeout.connect(self.drain)
         self.browser_seen = browser_seen
 
@@ -45,10 +45,15 @@ class IncomingBrowserRequests(QObject):
         root.requestActivate()  # Let Windows enforce foreground activation rules.
 
     def drain(self):
-        page = self.window.download_page
-        if page.parse_state in {ParseState.RUNNING, ParseState.SLOW, ParseState.CANCELLING}: return
         if not self.pending:
-            self.timer.stop(); return
+            self.timer.stop()
+            return
+        page = self.window.download_page
+        if getattr(page, 'state', {}).get('panelOpen'):
+            return
+        if page.parse_state in {ParseState.RUNNING, ParseState.SLOW, ParseState.CANCELLING}: return
         page.set_url(self.pending.popleft())
+        if not self.pending:
+            self.timer.stop()
         self.window.scroll_download_to_top()
         page.requestParse()  # Reuses Cookie/Profile/native yt-dlp; never requestDownload.

@@ -3,8 +3,8 @@ from collections import OrderedDict
 import hashlib
 import threading
 
-from PySide6.QtCore import QSize, Qt
-from PySide6.QtGui import QImage
+from PySide6.QtCore import QByteArray, QBuffer, QIODevice, Qt
+from PySide6.QtGui import QImageReader
 from PySide6.QtQuick import QQuickImageProvider
 
 
@@ -20,8 +20,6 @@ class ImageStore(QQuickImageProvider):
             return ''
         data = bytes(data)
         # Header validation uses QImageReader, without creating a GUI-thread pixmap.
-        from PySide6.QtCore import QByteArray, QBuffer, QIODevice
-        from PySide6.QtGui import QImageReader
         buffer = QBuffer()
         buffer.setData(QByteArray(data))
         buffer.open(QIODevice.OpenModeFlag.ReadOnly)
@@ -42,9 +40,16 @@ class ImageStore(QQuickImageProvider):
     def requestImage(self, key, size, requestedSize):
         with self._lock:
             data = self._data.get(key, b'')
-        image = QImage.fromData(data)
-        if not image.isNull() and requestedSize.isValid():
-            image = image.scaled(requestedSize, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+        buffer = QBuffer()
+        buffer.setData(QByteArray(data))
+        buffer.open(QIODevice.OpenModeFlag.ReadOnly)
+        reader = QImageReader(buffer)
+        original = reader.size()
+        if requestedSize.isValid() and not requestedSize.isEmpty() and original.isValid():
+            target = original.scaled(requestedSize, Qt.AspectRatioMode.KeepAspectRatio)
+            if not target.isEmpty() and target.width() < original.width():
+                reader.setScaledSize(target)
+        image = reader.read()
         if size is not None:
             size.setWidth(image.width())
             size.setHeight(image.height())

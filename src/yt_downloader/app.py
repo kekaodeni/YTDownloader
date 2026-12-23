@@ -217,6 +217,12 @@ class AppController:
         self.toolbox.completed.connect(lambda request, result: self.notifications.notify('notification.complete', request.video.title))
         self.toolbox.failed.connect(lambda request: self.notifications.notify('notification.failed', request.video.title))
         self._wire()
+        from yt_downloader.engines import bootstrap
+        self._engine_restart = False
+        runtime = bootstrap.runtime
+        self.window.engines.configure(paths.data, self.network, self._engine_restart_blocked,
+                                     runtime.manager if runtime and runtime.lock else None)
+        self.window.engines.restart.connect(self._restart_for_engine)
         self.refresh_history()
         restored_update = self.updates.restore_verified_package()
         persisted_update = self.updates.state_store.load()
@@ -227,6 +233,22 @@ class AppController:
             self.window.download_page.set_clipboard_hint(clipboard)
         if self.settings.auto_check_updates and not restored_update:
             QTimer.singleShot(10_000, lambda: self.updates.check(manual=False))
+
+    def _engine_restart_blocked(self):
+        settings = self.window.settings_page
+        download = self.window.download_page.state
+        return bool(self.queue.is_busy or self.toolbox.is_busy or self.metadata_process.is_running
+                    or self._thumbnail_workers or self._settings_workers or download['busy']
+                    or (download['ready'] and not getattr(self.window.download_page, 'configuration_submitted', False))
+                    or self.window.dialogs.sessions or settings.state['profileEditorOpen']
+                    or self.window._update_busy or self._update_install_pending or self._update_dialog
+                    or settings._autosave_timer.isActive() or settings.state['saveFailed'])
+
+    def _restart_for_engine(self):
+        if self._engine_restart_blocked():
+            return
+        self._engine_restart = True
+        self.app.quit()
 
     def _wire(self) -> None:
         download = self.window.download_page
@@ -247,6 +269,8 @@ class AppController:
         self.toolbox.busy_changed.connect(lambda _busy: self._sync_background_busy())
         download.remove_requested.connect(self._remove_task_requested)
         download.retry_requested.connect(self._retry_task)
+        download.redownload_requested.connect(self._retry_record)
+        download.copy_link_requested.connect(lambda value: QGuiApplication.clipboard().setText(value))
         history = self.window.history_page
         history.open_file_requested.connect(self._open_file)
         history.open_folder_requested.connect(self._reveal_file)
@@ -265,6 +289,10 @@ class AppController:
         settings.open_logs_requested.connect(lambda: self._open_directory(self.paths.logs))
         settings.copy_system_info_requested.connect(self.copy_system_info)
         self.window.check_update_requested.connect(lambda: self.updates.check(manual=True))
+        for signal in (self.queue.cancelling, self.queue.pausing, self.queue.paused,
+                       self.queue.resuming, self.queue.cancelled, self.queue.failed):
+            signal.connect(self._progress_dispatch.discard)
+        self.queue.completed.connect(lambda result: self._progress_dispatch.discard(result.task_id))
         self.queue.task_queued.connect(download.add_task)
         self.queue.task_queued.connect(self.notifications.queued)
         self.queue.task_started.connect(download.task_started)
@@ -371,7 +399,7 @@ class AppController:
             '删除 Cookie 配置？',
             f'将删除“{profile.name}”的本地配置。不会删除浏览器中的 Cookie，也不会删除原始 cookies.txt 文件。',
             '删除',
-            lambda accepted: self._save_cookie_profiles(remaining) if accepted else None,
+            lambda accepted: self._save_cookie_profiles(remaining) if accepted else None, removal=True,
         )
 
     def _metadata_result(self, token: RequestToken, video) -> None:
@@ -450,6 +478,7 @@ class AppController:
             self._thumbnail_workers.remove(worker)
         if self._thumbnail_gate.finish(token):
             self._thumbnail_cancel = None
+            self.window.download_page.update(thumbnailPending=False)
 
     def _cancel_thumbnail(self) -> None:
         if self._thumbnail_cancel is not None:
@@ -642,6 +671,7 @@ class AppController:
             self._persisted_task_stages[request.task_id] = TaskStatus.PENDING
             self.refresh_history()
             self.queue.enqueue(request)
+            self.window.download_page.submitted(1)
         except (OSError, ValueError) as exc:
             self.show_error(AppError(
                 "invalid_output",
@@ -731,13 +761,15 @@ class AppController:
                 self.history.upsert(record)
                 prepared.append(request)
         except (OSError, ValueError) as error:
-            self.show_error(AppError('collection_prepare_failed', '部分项目无法加入下载，请检查下载目录和历史存储。', redact_sensitive(str(error))))
+            detail = self.window.i18n.text('collection.partial', {'done': len(prepared), 'left': len(entries) - len(prepared)})
+            self.show_error(AppError('collection_prepare_failed', detail + ' ' + self.window.i18n.text('app.collection_prepare_failed'), redact_sensitive(str(error))))
         finally:
             self.window.download_page.register_batch(prepared)
             if getattr(self, 'notifications', None):
                 self.notifications.register_batch(prepared)
             for request in prepared:
                 self.queue.enqueue(request)
+            page.submitted(len(prepared), len(entries))
             self.refresh_history()
 
     def _progress(self, progress) -> None:
@@ -867,7 +899,7 @@ class AppController:
 
     def _confirm_clear_archive(self):
         self.window.dialogs.confirm('清除下载归档', '清除后将不再识别此前下载的媒体。历史记录和本地文件将保留。',
-                                    '清除下载归档', self._clear_archive_answer)
+                                    '清除下载归档', self._clear_archive_answer, removal=True)
 
     def _clear_archive_answer(self, accepted):
         if accepted and self.archive:
@@ -937,11 +969,17 @@ class AppController:
         self._dialogs.append(dialog)
         dialog.closed.connect(lambda: self._dialogs.remove(dialog) if dialog in self._dialogs else None)
 
-    def _retry_record(self, record: HistoryRecord) -> None:
+    def _retry_record(self, record: HistoryRecord | DownloadRequest) -> None:
         self._pending_retry = record
         self.window._select_page(0)
-        self.window.download_page.set_url(record.url)
+        url = (record.video.webpage_url or record.video.url) if isinstance(record, DownloadRequest) else record.url
+        self.window.download_page.set_url(url)
+        previous = self._metadata_gate.current
         self.window.download_page.requestParse()
+        # A cookie conflict can prevent parsing. Do not carry the old file
+        # name and destination over to the next unrelated link.
+        if self._metadata_gate.current is previous:
+            self._pending_retry = None
 
     def _retry_task(self, task_id: str) -> None:
         page = self.window.download_page
@@ -1023,13 +1061,13 @@ class AppController:
     def _confirm_cancel_and_remove(self, title: str, callback) -> None:
         self.window.dialogs.confirm(
             "取消并删除任务", f"取消下载并删除这张任务卡吗？\n{title}\n应用会先停止该任务、清理任务临时文件并保存取消状态；不会删除历史记录。",
-            "取消并删除任务卡", callback,
+            "取消并删除任务卡", callback, removal=True,
         )
 
     def _confirm_remove_after_incomplete_cleanup(self, cleanup_report, callback) -> None:
         self.window.dialogs.confirm(
             "临时文件未完全清理", "文件可能仍被系统占用。你可以先打开文件夹处理，或确认后仍然移除任务卡。",
-            "仍然移除", callback, folder_callback=lambda: self._reveal_file(cleanup_report.output_directory),
+            "仍然移除", callback, removal=True, folder_callback=lambda: self._reveal_file(cleanup_report.output_directory),
         )
 
     def _thumbnail_saved(self, task_id: str, result) -> None:
@@ -1067,6 +1105,11 @@ class AppController:
             yt_dlp_version=yt_dlp.version.__version__,
             ffmpeg_version=str(self.ffmpeg.ffmpeg_path or "Unavailable"),
         )
+        from yt_downloader.ui.engine_update import extractor_failure
+        engines = getattr(self.window, 'engines', None)
+        if engines and engines.state['available'] and extractor_failure(error):
+            error = replace(error, recommended_actions=('ENGINE_UPDATE',) + tuple(
+                item for item in error.recommended_actions if item not in ('ENGINE_UPDATE', 'CHECK_APP_UPDATE')))
         callbacks = self._error_action_callbacks(error, retry_callback)
         if reparse_callback and 'REPARSE' in callbacks:
             callbacks['REPARSE'] = reparse_callback
@@ -1096,6 +1139,8 @@ class AppController:
                 callbacks[action] = lambda url=error.context.url: self._reparse_error_url(url)
             elif action == 'RETRY':
                 callbacks[action] = retry_callback or (lambda url=error.context.url: self._reparse_error_url(url))
+            elif action == 'ENGINE_UPDATE':
+                callbacks[action] = self.window.engines.openSettings
             elif action == 'CHECK_APP_UPDATE':
                 callbacks[action] = lambda: (self.window._select_page(4), self.updates.check(manual=True))
         return callbacks
@@ -1217,6 +1262,20 @@ def main(argv: list[str] | None = None) -> int:
                 request.task_id, TaskStatus.DOWNLOADING_VIDEO, 67, 920_000_000, 1_374_000_000, 8_700_000, 48,
             ))
         controller.window.show()
+        from yt_downloader.engines import bootstrap
+        runtime = bootstrap.runtime
+        if runtime and runtime.lock:
+            def engine_ready():
+                try:
+                    runtime.manager.healthy()
+                except OSError:
+                    logger.warning("Unable to finalize engine trial")
+            QTimer.singleShot(350, engine_ready)
+            if not (known.smoke_test or known.render_preview or known.update_health_check):
+                controller.window.engines.timer.start(30000)
+                resume = os.environ.pop("YT_DOWNLOADER_ENGINE_RESUME_URL", "")
+                if resume:
+                    controller.window.download_page.set_url(resume)
         if known.update_health_check:
             transaction_id, marker_value = known.update_health_check
             marker = Path(marker_value)
@@ -1244,9 +1303,12 @@ def main(argv: list[str] | None = None) -> int:
             QTimer.singleShot(600, lambda: (controller.window.grab().save(str(target)), app.quit()))
         elif known.smoke_test:
             QTimer.singleShot(800, app.quit)
-        return app.exec()
+        result = app.exec()
     finally:
         controller.window.dispose()
+    if controller._engine_restart and runtime:
+        runtime.restart(resume_url=controller.window.download_page.state['url'])
+    return result
 
 
 if __name__ == "__main__":

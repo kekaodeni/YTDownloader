@@ -55,12 +55,21 @@ class RowModel(QAbstractListModel):
                 if old != row:
                     self.rows[index] = row
                     self.dataChanged.emit(self.index(index), self.index(index), [self.ItemRole])
-                return
+                return index, old
         index = len(self.rows)
         self.beginInsertRows(QModelIndex(), index, index)
         self.rows.append(row)
         self.endInsertRows()
         self.countChanged.emit()
+        return index, None
+
+    def move(self, current, position):
+        if current == position:
+            return
+        destination = position if current > position else position + 1
+        self.beginMoveRows(QModelIndex(), current, current, QModelIndex(), destination)
+        self.rows.insert(position, self.rows.pop(current))
+        self.endMoveRows()
 
     def remove(self, key):
         for index, row in enumerate(self.rows):
@@ -80,7 +89,4 @@ class RowModel(QAbstractListModel):
         for position, row in enumerate(rows):
             self.put(row)
             current = next(i for i, value in enumerate(self.rows) if value['id'] == row['id'])
-            if current != position:
-                self.beginMoveRows(QModelIndex(), current, current, QModelIndex(), position if current > position else position + 1)
-                self.rows.insert(position, self.rows.pop(current))
-                self.endMoveRows()
+            self.move(current, position)

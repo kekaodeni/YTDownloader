@@ -13,7 +13,9 @@ ApplicationWindow {
     font.family: theme.fontFamily("Body", i18n.messages["nav.download"])
     font.pointSize: theme.fontSize("Body")
     font.weight: theme.fontWeight("Body")
-    color: theme.state.canvas
+    property bool mica: false
+    readonly property bool translucentSidebar: mica && !theme.state.dark
+    color: translucentSidebar ? "transparent" : theme.state.canvas
     palette.window: theme.state.canvas
     palette.base: theme.state.surface
     palette.text: theme.state.text
@@ -30,28 +32,45 @@ ApplicationWindow {
         anchors.fill: parent; spacing: 0
         Rectangle {
             id: nav
+            objectName: "navigationSidebar"
             Layout.preferredWidth: window.compact ? 72 : 206
             Layout.fillHeight: true
-            color: theme.state.sidebar
+            gradient: Gradient {
+                GradientStop { position: 0; color: Qt.alpha(theme.state.sidebar, window.translucentSidebar ? .78 : 1) }
+                GradientStop { position: 1; color: Qt.alpha(theme.state.navEnd, window.translucentSidebar ? .86 : 1) }
+            }
             Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: theme.state.stroke }
-            Column {
-                id: branding; x: 16; y: 28; spacing: 12
-                Image { width: 36; height: 36; source: assetsBase + "app-icon.png"; sourceSize.width: 72; sourceSize.height: 72 }
-                UiText { text: "YT Downloader"; font.weight: Font.DemiBold; visible: !window.compact }
-                UiText { text: i18n.messages["app.subtitle"]; role: "Caption"; color: theme.state.muted; visible: !window.compact }
+            Row {
+                id: branding
+                anchors.left: parent.left; anchors.leftMargin: 20
+                y: 20; spacing: 10
+                Image { width: 32; height: 32; source: assetsBase + "app-icon.png"; sourceSize.width: 72; sourceSize.height: 72 }
+                UiText { anchors.verticalCenter: parent.verticalCenter; text: "YT Downloader"; font.weight: Font.DemiBold; font.pointSize: 11.25; visible: !window.compact }
             }
             UiNavigation {
                 id: navigation
                 objectName: "mainNavigation"
                 anchors.left: parent.left; anchors.right: parent.right; anchors.top: branding.bottom
-                anchors.leftMargin: 10; anchors.rightMargin: 10; anchors.topMargin: 30
-                height: 5 * 49
+                anchors.leftMargin: 10; anchors.rightMargin: 10; anchors.topMargin: 18
                 compact: window.compact
                 currentIndex: shell.state.page
-                model: [{key:"nav.download", icon:"arrow_download", filled:true}, {key:"nav.history", icon:"history", filled:true}, {key:"nav.toolbox", icon:"folder", filled:true}, {key:"nav.settings", icon:"settings", filled:true}, {key:"nav.about", icon:"info", filled:true}]
+                model: [{key:"nav.download", icon:"arrow_download", filled:true}, {key:"nav.history", icon:"history", filled:true}, {key:"nav.toolbox", icon:"folder", filled:true}]
                 onActivated: function(index) { shell._select_page(index) }
             }
-            UiText { anchors.left: parent.left; anchors.bottom: parent.bottom; anchors.margins: 20; text: "v" + shell.state.version; role: "Caption"; color: theme.state.muted; visible: !window.compact }
+            UiNavItem {
+                id: settingsButton
+                Rectangle {
+                    visible: engines.state.badge
+                    anchors.right: parent.right; anchors.rightMargin: 6; y: 6
+                    width: 8; height: 8; radius: 4; color: theme.state.accent
+                }
+                objectName: "nav-3"; iconName: "settings"; filledIcon: true
+                anchors.left: navigation.left; anchors.right: navigation.right
+                anchors.bottom: parent.bottom; anchors.bottomMargin: 12
+                text: i18n.messages["nav.settings"]; compact: window.compact
+                selected: shell.state.page === 3
+                onClicked: shell._select_page(3)
+            }
         }
         ColumnLayout {
             Layout.fillWidth: true; Layout.fillHeight: true; spacing: 0
@@ -66,14 +85,15 @@ ApplicationWindow {
             }
             Item {
                 Layout.fillWidth: true; Layout.fillHeight: true; clip: true
+                Rectangle { anchors.fill: parent; color: theme.state.canvas }
                 PageHost { anchors.fill: parent; objectName: "pageHost-" + pageIndex; property int pageIndex: 0; current: shell.state.page === 0; DownloadView { anchors.fill: parent } }
                 PageHost { anchors.fill: parent; objectName: "pageHost-" + pageIndex; property int pageIndex: 1; current: shell.state.page === 1; HistoryView { anchors.fill: parent } }
-                PageHost { anchors.fill: parent; objectName: "pageHost-" + pageIndex; property int pageIndex: 2; current: shell.state.page === 2; ToolboxView { anchors.fill: parent } }
-                PageHost { anchors.fill: parent; objectName: "pageHost-" + pageIndex; property int pageIndex: 3; current: shell.state.page === 3; SettingsView { anchors.fill: parent } }
-                PageHost { anchors.fill: parent; objectName: "pageHost-" + pageIndex; property int pageIndex: 4; current: shell.state.page === 4; AboutView { anchors.fill: parent } }
+                PageHost { anchors.fill: parent; objectName: "pageHost-" + pageIndex; property int pageIndex: 2; current: shell.state.page === 2; ToolboxView { id: toolboxView; anchors.fill: parent } }
+                PageHost { anchors.fill: parent; objectName: "pageHost-" + pageIndex; property int pageIndex: 3; current: shell.state.page === 3; SettingsView { id: settingsView; anchors.fill: parent } }
             }
         }
     }
+    Rectangle { anchors.fill: parent; visible: shell.state.recoveryVisible; color: theme.state.canvas }
     ColumnLayout {
         visible: shell.state.recoveryVisible
         anchors.centerIn: parent; width: Math.min(parent.width - 64, 540); spacing: 24
@@ -84,22 +104,32 @@ ApplicationWindow {
     }
     Instantiator {
         model: dialogs.model
-        delegate: DialogView { required property var item; session: item.session; parent: window.Overlay.overlay }
+        delegate: DialogView {
+            required property var item
+            session: item.session
+            parent: window.Overlay.overlay
+        }
     }
     Rectangle {
         objectName: "notificationToast"
+        transform: Translate {
+            y: shell.state.notificationVisible ? 0 : motion.pageOffset
+            Behavior on y { NumberAnimation { duration: motion.movement; easing.type: motion.easing } }
+        }
         opacity: shell.state.notificationVisible ? 1 : 0
         visible: opacity > 0.001
         Behavior on opacity { NumberAnimation { duration: motion.standard; easing.type: motion.easing } }
         anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: 24
         width: Math.min(parent.width - 48, 380); height: notificationContent.implicitHeight + 32
-        color: theme.state.surface; radius: 12; border.color: theme.state.stroke
+        color: theme.state.elevated; radius: 10; border.color: theme.state.controlStroke
+        Rectangle { anchors.verticalCenter: parent.verticalCenter; x: 0; height: parent.height - 32; width: 3; radius: 1.5; color: theme.state.accent }
         ColumnLayout {
             id: notificationContent; anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 16; spacing: 6
             UiText { Layout.fillWidth: true; text: shell.state.notificationTitle; font.weight: Font.DemiBold; wrapMode: Text.Wrap }
             UiText { Layout.fillWidth: true; text: shell.state.notificationBody; role: "Caption"; wrapMode: Text.Wrap; maximumLineCount: 3; elide: Text.ElideRight; color: theme.state.secondary }
         }
     }
+    EngineNotice { }
     FolderDialog {
         id: folder
         property string requestKey: ""

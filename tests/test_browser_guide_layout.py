@@ -69,9 +69,11 @@ def test_guide_long_path_wraps_and_supports_keyboard_copy(quick_window, qapp, tm
     assert path.property('contentHeight') > 16
     assert path.height() >= path.property('contentHeight') + 20
     click_item(w, path)
-    previous = QMimeData()
+    assert path.hasActiveFocus()
     clipboard_data = qapp.clipboard().mimeData()
-    if clipboard_data:
+    previous = None
+    if clipboard_data and clipboard_data.formats():
+        previous = QMimeData()
         for mime_type in clipboard_data.formats():
             previous.setData(mime_type, clipboard_data.data(mime_type))
     try:
@@ -79,8 +81,19 @@ def test_guide_long_path_wraps_and_supports_keyboard_copy(quick_window, qapp, tm
         QTest.keyClick(w.root, Qt.Key_C, Qt.ControlModifier)
         copied_path_matches = qapp.clipboard().text() == path.property('text')
         assert copied_path_matches, 'Selected extension path was not copied'
+        qapp.clipboard().setText('before')
+        copy_button = find_item(w, 'guideCopyPath')
+        assert copy_button.width() - copy_button.property('leftPadding') - copy_button.property('rightPadding') >= 17
+        click_item(w, copy_button)
+        assert qapp.clipboard().text() == path.property('text')
+        assert not path.property('selectedText')
     finally:
-        qapp.clipboard().setMimeData(previous)
+        # An empty offscreen clipboard should stay empty. Leaving a Python
+        # QMimeData owned by Qt until interpreter shutdown can crash teardown.
+        if previous is None:
+            qapp.clipboard().clear()
+        else:
+            qapp.clipboard().setMimeData(previous)
     assert not w.qml_warnings
 
 
@@ -92,7 +105,7 @@ def test_install_guide_entry_has_help_icon_and_localized_accessible_label(quick_
     entry = find_item(w, 'browser-install-guide')
     expr = QQmlExpression(w.engine.rootContext(), entry, 'icon.source.toString()')
     icon, undefined = expr.evaluate()
-    assert not undefined and icon.endswith('/icons/info_regular.svg')
+    assert not undefined and icon.endswith('/icons/book_regular.svg')
     assert entry.height() >= 38 and entry.property('appearance') == 'quiet'
     assert entry.property('text') == w.i18n.text('browser.guide_entry') == '安装指南'
     name = QQmlExpression(QQmlEngine.contextForObject(entry), entry, 'Accessible.name')

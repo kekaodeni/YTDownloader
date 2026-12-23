@@ -232,11 +232,11 @@ def test_archive_clear_requires_confirmation(qapp, tmp_path):
     controller.archive = archive
     confirmations = []
     controller.window = SimpleNamespace(
-        dialogs=SimpleNamespace(confirm=lambda *args: confirmations.append(args)),
+        dialogs=SimpleNamespace(confirm=lambda *args, removal: confirmations.append((removal, *args))),
         download_page=SimpleNamespace(refresh_archive=lambda: None))
     controller._refresh_archive_count = lambda: None
     controller._confirm_clear_archive()
-    assert len(confirmations) == 1 and archive.count() == 1
+    assert len(confirmations) == 1 and confirmations[0][0] and archive.count() == 1
     confirmations[0][-1](False)
     assert archive.count() == 1
     confirmations[0][-1](True)

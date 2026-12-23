@@ -521,6 +521,9 @@ class AppSettings:
     language: str = 'zh-CN'
     prevent_duplicate_downloads: bool = True
     system_notifications: bool = True
+    engine_auto_check: bool = True
+    engine_channel: str = "nightly"
+    engine_version_locked: bool = False
 
     @property
     def default_profile(self) -> DownloadProfile:

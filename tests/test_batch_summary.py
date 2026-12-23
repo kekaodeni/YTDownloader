@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from test_download_service import _request
-from yt_downloader.core.models import DownloadResult, TaskStatus
+from yt_downloader.core.models import DownloadProgress, DownloadResult, TaskStatus
 from yt_downloader.ui.quick_download import DownloadPresenter
 
 
@@ -85,7 +85,8 @@ def test_retry_updates_summary_without_expanding_successful_siblings(page, tmp_p
     page.fail_task(requests[2].task_id, TaskStatus.FAILED)
     page.add_task(replace(requests[2], resume_partial=True))
     assert page._tasks.count == 2
-    assert page._tasks.rows[0]['completed'] == 2
+    assert page._tasks.rows[0]['id'] == requests[2].task_id
+    assert page._tasks.rows[1]['completed'] == 2
     finish(page, requests[2])
     assert page._tasks.count == 1
     assert page._tasks.rows[0]['completed'] == 3
@@ -108,11 +109,42 @@ def test_cancel_and_delete_does_not_prevent_batch_completion(page, tmp_path):
     assert page._tasks.rows[0]['cancelled'] == 1
 
 
-def test_new_batch_replaces_old_success_summary_and_keeps_failures(page, tmp_path):
+def test_summaries_expand_and_close_independently_and_keep_failures(page, tmp_path):
     requests = batch(page, tmp_path, 3, 'old')
     finish(page, requests[0]); finish(page, requests[1])
     page.fail_task(requests[2].task_id, TaskStatus.FAILED)
-    batch(page, tmp_path, 2, 'new')
-    assert not any(row.get('kind') == 'summary' for row in page._tasks.rows)
+    page.summaryAction('summary:old', 'details')
+    for request in batch(page, tmp_path, 2, 'new'):
+        finish(page, request)
+    assert [(row['id'], row['expanded']) for row in page._tasks.rows if row.get('kind') == 'summary'] == [
+        ('summary:old', True), ('summary:new', False)]
+    page.summaryAction('summary:old', 'remove')
+    assert [row['id'] for row in page._tasks.rows] == ['old-2', 'summary:new']
     assert page.task_status(requests[2].task_id) is TaskStatus.FAILED
-    assert page._tasks.count == 3
+    assert page.task_status(requests[0].task_id) is None
+
+
+def test_active_transfers_move_ahead_without_reordering_on_ticks(page, tmp_path):
+    requests = batch(page, tmp_path, 4)
+    ids = [r.task_id for r in requests]
+    def order():
+        return [row['id'] for row in page.tasks.rows]
+
+    finish(page, requests[0])
+    page.task_started(ids[3])
+    assert order() == [ids[3], *ids[:3]]
+    page.update_task(DownloadProgress(ids[3], TaskStatus.DOWNLOADING_VIDEO, 5))
+    page.update_task(DownloadProgress(ids[2], TaskStatus.DOWNLOADING_AUDIO, 20))
+    assert order() == ids[2:] + ids[:2]
+    moves = []
+    page.tasks.rowsMoved.connect(lambda *_: moves.append(True))
+    page.update_task(DownloadProgress(ids[3], TaskStatus.DOWNLOADING_AUDIO, 55))
+    assert not moves
+    page.paused_task(ids[2])
+    assert order() == [ids[3], *ids[:3]]
+    page.resuming_task(ids[2])
+    assert order() == [ids[3], ids[2], *ids[:2]]
+    finish(page, requests[3])
+    page.fail_task(ids[2], TaskStatus.FAILED)
+    assert order() == ids
+    assert list(page.cards) == ids

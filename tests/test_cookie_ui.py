@@ -48,7 +48,7 @@ def test_invalid_bilibili_cookie_is_a_nonblocking_warning_with_cookie_actions(qu
     assert warning.isVisible()
     assert '按游客权限解析' in warning.property('text')
     assert find_item(quick_window, 'cookieManagementButton').isVisible()
-    assert find_item(quick_window, 'cookieRetry').isVisible()
+    assert find_item(quick_window, 'parseButton').property('text') == '重新解析'
 
 
 def test_valid_and_unknown_bilibili_auth_states_are_not_mislabeled_as_invalid(quick_window, qapp, tmp_path):
@@ -209,15 +209,21 @@ def test_cookie_editor_save_failure_keeps_original_profile(qapp):
     assert presenter.profiles == (original,)
 
 
-def test_cookie_settings_help_and_editor_source_fields_are_interactive(quick_window, qtbot):
+def test_cookie_settings_help_and_editor_source_fields_are_interactive(quick_window, qtbot, qapp):
     quick_window.openCookieSettings()
+    # The right-aligned action moves with the content when the sidebar opens.
+    # Resolve its hit target after the category and page have been laid out.
+    run_frames(qapp)
     help_button = find_item(quick_window, 'cookiePrivacyHelp')
+    assert 0 <= help_button.mapToScene(help_button.boundingRect().center()).x() < quick_window.root.width()
     assert help_button.isVisible() and help_button.isEnabled()
     click_item(quick_window, help_button)
-    qtbot.waitUntil(lambda: any(s.state['kind'] == 'info' for s in quick_window.dialogs.sessions))
-    info = next(s for s in quick_window.dialogs.sessions if s.state['kind'] == 'info')
-    assert '敏感凭据' in info.state['message']
-    info.reject()
+    details = find_item(quick_window, 'cookiePrivacyDetails')
+    qtbot.waitUntil(lambda: details.property('reveal') == 1)
+    assert '请勿分享 cookies.txt' in find_item(quick_window, 'privacySafety').property('text')
+    assert not quick_window.dialogs.sessions
+    click_item(quick_window, help_button)
+    qtbot.waitUntil(lambda: not details.isVisible())
 
     quick_window.cookies.newProfile()
     session = quick_window.cookies._editor_session

@@ -111,13 +111,13 @@ def main() -> int:
             history.delete_many_requested.connect(delete_confirmed)
             window._select_page(1)
             wait()
-            click('historyManageToggle')
+            click('historyManageButton')
             wait()
-            actions = [find(name) for name in ('historySelectAll', 'historySelectNone',
-                                                'historyDeleteSelected', 'historyClear',
+            assert 'historySelectNone' not in set(names())
+            actions = [find(name) for name in ('historySelectAll', 'historyDeleteSelected', 'historyClear',
                                                 'historyManageToggle')]
             assert all(action.isVisible() for action in actions)
-            centers = [action.y() + action.height() / 2 for action in actions]
+            centers = [action.mapToScene(action.boundingRect().center()).y() for action in actions]
             assert max(centers) - min(centers) < 1
             check = find(f'historySelect-{theme_mode}-0')
             indicator = find(f'historyCheckboxIndicator-{theme_mode}-0')
@@ -137,23 +137,27 @@ def main() -> int:
             profile = CookieProfile(f'{theme_mode}-fixture', '浏览器配置', 'browser',
                                     browser='firefox', domain_hint='example.org')
             window.cookies.set_profiles((profile,))
-            window._select_page(2)
+            window._select_page(3)
+            window.settings_page.selectCategory(2)
             settings_scroll = find('settingsScroll')
             settings_scroll.setProperty('contentY', 0)
             wait()
             help_button = find('cookiePrivacyHelp')
             edit_button = find(f'cookieEdit-{profile.id}')
             delete_button = find(f'cookieDelete-{profile.id}')
-            assert help_button.property('appearance') == 'normal'
-            assert help_button.property('text') == '查看 Cookie 用途与隐私说明'
+            assert help_button.property('appearance') == 'quiet'
+            assert help_button.property('text') == '隐私说明'
             assert delete_button.property('appearance') == 'danger'
             assert abs(edit_button.height() - delete_button.height()) < 1
             capture(f'settings-cookie-{theme_mode}')
             click('cookiePrivacyHelp')
-            wait()
-            info = next(session for session in window.dialogs.sessions if session.state['kind'] == 'info')
-            info.reject()
-            wait()
+            wait(320)
+            assert find('cookiePrivacyDetails').property('reveal') == 1
+            assert not window.dialogs.sessions
+            capture(f'settings-cookie-privacy-{theme_mode}')
+            click('cookiePrivacyHelp')
+            wait(320)
+            assert not find('cookiePrivacyDetails').isVisible()
 
         assert not window.qml_warnings, window.qml_warnings
         report = {

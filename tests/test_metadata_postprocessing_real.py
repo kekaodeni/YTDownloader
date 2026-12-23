@@ -99,7 +99,9 @@ def test_advanced_qml_toggles_reach_immutable_task_snapshot(quick_window, qapp, 
     page = quick_window.download_page
     quick_window.root.resize(1100, 900)
     page.show_video(media)
-    run_frames(qapp, 160)
+    run_frames(qapp, 340)
+    scroll_to(quick_window, find_item(quick_window, 'advancedOptionsToggle'))
+    run_frames(qapp, 60)
     click_item(quick_window, find_item(quick_window, 'advancedOptionsToggle'))
     run_frames(qapp, 220)
     def click_toggle(name):
@@ -130,7 +132,11 @@ def test_advanced_qml_toggles_reach_immutable_task_snapshot(quick_window, qapp, 
     assert request.embed_thumbnail and request.embed_metadata and request.embed_chapters
     assert request.metadata_language == controller.settings.language == 'zh-CN'
     assert len(request.video.chapters) == 3
-    # Subsequent UI edits cannot alter a queued task's option snapshot.
+    # Reopen the saved configuration. Later edits cannot alter a queued task's option snapshot.
+    assert not page.state['panelOpen']
+    run_frames(qapp, 250)
+    click_item(quick_window, find_item(quick_window, 'reopenResult'))
+    run_frames(qapp, 340)
     for name in ('embedThumbnail', 'embedMetadata', 'embedChapters'):
         click_toggle(name)
         assert page.state[name] is False

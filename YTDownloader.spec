@@ -4,12 +4,14 @@ import re
 import sys
 from pathlib import Path
 from PySide6.QtCore import QLibraryInfo
-from PyInstaller.utils.hooks import collect_all
+from PyInstaller.utils.hooks import collect_all, copy_metadata
 
 root = Path(SPEC).resolve().parent
 yt_datas, yt_bins, yt_hidden = collect_all("yt_dlp")
 ejs_datas, ejs_bins, ejs_hidden = collect_all("yt_dlp_ejs")
 curl_datas, curl_bins, curl_hidden = collect_all("curl_cffi")
+for dependency in ('brotli', 'certifi', 'mutagen', 'pycryptodomex', 'requests', 'urllib3', 'websockets', 'curl-cffi', 'yt-dlp', 'yt-dlp-ejs'):
+    yt_datas += copy_metadata(dependency)
 qt_translations = Path(QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath))
 
 required = {
@@ -74,6 +76,18 @@ a.binaries = type(a.binaries)(
         for value in entry[:2]
     )
 )
+# QtQuick's PyInstaller hook also collects the web-renderer QML plugins.
+# Browser integrations use Native Messaging, no embedded web renderer.
+def keep_qt_resource(entry):
+    target = entry[0].replace(chr(92), '/').lower()
+    return not target.startswith((
+        'pyside6/qml/qtwebengine/', 'pyside6/qml/qtwebview/',
+        'pyside6/qt6webengine', 'pyside6/qt6webview',
+        'pyside6/plugins/webview/', 'pyside6/qtwebengine',
+    ))
+
+a.datas = type(a.datas)(entry for entry in a.datas if keep_qt_resource(entry))
+a.binaries = type(a.binaries)(entry for entry in a.binaries if keep_qt_resource(entry))
 pyz = PYZ(a.pure)
 exe = EXE(
     pyz,

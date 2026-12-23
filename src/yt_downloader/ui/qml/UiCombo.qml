@@ -32,11 +32,13 @@ ComboBox {
     indicator: Image {
         width: 16; height: 16
         x: control.width - 27; y: (control.height - height) / 2
+        rotation: control.popup.visible ? 180 : 0
+        Behavior on rotation { NumberAnimation { duration: motion.reduced ? 0 : motion.popup; easing.type: motion.easing } }
         source: assetsBase + "icons/chevron_down_" + (theme.state.dark ? "dark" : "light") + ".svg"
     }
     background: Rectangle {
-        radius: 8; color: control.enabled ? theme.state.surface : theme.state.subtle
-        border.color: control.visualFocus ? theme.state.accent : theme.state.stroke
+        radius: 5; color: control.enabled ? theme.state.surface : theme.state.subtle
+        border.color: control.visualFocus || control.popup.visible ? theme.state.accent : control.hovered ? theme.state.muted : theme.state.controlStroke
         border.width: control.visualFocus ? 2 : 1
         Behavior on border.color { ColorAnimation { duration: motion.micro } }
     }
@@ -47,7 +49,10 @@ ComboBox {
         hoverEnabled: false
         HoverHandler { id: optionHover }
         objectName: control.objectName + "-option-" + index
-        width: options.width - 16; height: control.optionHeight
+        // Keep the highlight edge aligned with the popup padding. Only the
+        // label needs clearance when a scrollbar overlays a long list.
+        width: options.width; height: control.optionHeight
+        rightPadding: leftPadding + (optionBar.visible ? optionBar.width + optionBar.edgeInset : 0)
         highlighted: control.highlightedIndex === index
         readonly property bool selectedOption: control.currentIndex === index
         contentItem: RowLayout {
@@ -55,7 +60,14 @@ ComboBox {
             UiText { text: "\u2713"; color: theme.state.accent; Layout.preferredWidth: 16; horizontalAlignment: Text.AlignHCenter; opacity: control.currentIndex === index ? 1 : 0; Accessible.ignored: true }
             UiText { Layout.fillWidth: true; text: modelData; elide: Text.ElideRight }
         }
-        background: Rectangle { radius: 6; color: parent.selectedOption || parent.highlighted ? theme.state.selection : optionHover.hovered ? theme.state.subtle : "transparent" }
+        background: Rectangle {
+            radius: 6
+            // Interpolating transparent black over the popup creates a dark
+            // intermediate frame on both entry and exit. Match its surface.
+            color: parent.selectedOption || parent.highlighted ? theme.state.selection
+                   : optionHover.hovered ? theme.state.subtle : theme.state.elevated
+            Behavior on color { ColorAnimation { duration: motion.micro; easing.type: motion.easing } }
+        }
     }
     popup: Popup {
         objectName: "popup-" + control.objectName
@@ -137,12 +149,12 @@ ComboBox {
                 NumberAnimation {
                     target: options; property: "elasticOffset"
                     to: options.feedbackDirection * 4
-                    duration: 50; easing.type: motion.easing
+                    duration: motion.edgeIn; easing.type: motion.easing
                 }
                 NumberAnimation {
                     target: options; property: "elasticOffset"
                     to: 0
-                    duration: 100; easing.type: motion.easing
+                    duration: motion.edgeOut; easing.type: motion.easing
                 }
             }
             Connections {
@@ -154,7 +166,7 @@ ComboBox {
             model: control.popup.visible || initializingViewport ? control.delegateModel : null
             // Hover is a visual state, not a request to scroll the viewport.
             currentIndex: -1
-            ScrollBar.vertical: UiScrollBar { compact: true }
+            ScrollBar.vertical: UiScrollBar { id: optionBar; compact: true; z: 1 }
         }
         onAboutToShow: {
             options.initializingViewport = true
@@ -174,6 +186,8 @@ ComboBox {
             else options.initializingViewport = false
         }
         onClosed: options.cancelFeedback()
+        transformOrigin: Item.Top
+        opacity: 0; scale: motion.popupScale
         enter: UiPopupEnter { }
         exit: UiPopupExit { }
     }

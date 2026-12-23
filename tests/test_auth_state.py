@@ -36,6 +36,8 @@ def test_bilibili_auth_state_uses_explicit_nav_is_login(is_login, expected):
 
 @pytest.mark.parametrize('ydl', [
     FakeYDL(error=OSError('network unavailable')),
+    FakeYDL({'code': -101, 'data': {'isLogin': True}}),
+    FakeYDL({'code': -412, 'data': {'isLogin': False}}),
     FakeYDL({'code': -1, 'data': {'isLogin': False}}),
     FakeYDL({'code': 0, 'data': {}}),
 ])
@@ -57,14 +59,19 @@ def test_auth_state_is_not_applicable_without_a_routed_profile():
     assert detect_auth_state(ydl, URL, 'BiliBili', cookie_enabled=True, cookie_profile=None) is AuthState.NOT_APPLICABLE
 
 
-def test_media_resolver_attaches_cookie_auth_state_without_blocking_metadata():
+@pytest.mark.parametrize(('payload', 'expected'), [
+    ({'code': 0, 'data': {'isLogin': True}}, AuthState.VALID),
+    ({'code': -101, 'data': {'isLogin': False}}, AuthState.INVALID),
+    ({'code': -412}, AuthState.UNKNOWN),
+])
+def test_media_resolver_attaches_cookie_auth_state_without_blocking_metadata(payload, expected):
     info = {'id': 'fixture', 'title': 'fixture', 'extractor_key': 'BiliBili',
             'formats': [{'format_id': 'video', 'ext': 'mp4', 'width': 1920,
                          'height': 1080, 'fps': 30, 'vcodec': 'avc1', 'acodec': 'mp4a'}]}
 
     class ResolverYDL(AbstractContextManager):
         def __init__(self, _options):
-            pass
+            assert _options['cookiesfrombrowser'] == ('firefox',)
         def __exit__(self, *_args):
             return None
         def extract_info(self, _url, *, download):
@@ -73,11 +80,20 @@ def test_media_resolver_attaches_cookie_auth_state_without_blocking_metadata():
         def sanitize_info(self, data):
             return data
         def urlopen(self, _request):
-            return BytesIO(b'{"code":0,"data":{"isLogin":true}}')
+            return BytesIO(json.dumps(payload).encode())
 
     media = MediaResolver(ydl_factory=ResolverYDL, require_deno=False,
                           cookie_profile=PROFILE, cookie_enabled=True).fetch_metadata(
                               URL, include_thumbnail=False)
 
-    assert media.auth_state is AuthState.VALID
+    assert media.auth_state is expected
     assert [option.label for option in media.formats] == ['1080p']
+
+
+@pytest.mark.parametrize('url', [URL, 'https://b23.tv/example'])
+def test_bilibili_guest_nav_with_visitor_cookie_is_not_a_login(url):
+    from types import SimpleNamespace
+    ydl = FakeYDL({'code': -101, 'data': {'isLogin': False}})
+    ydl.cookiejar = [SimpleNamespace(domain='.bilibili.com', name='buvid3')]
+    assert detect_auth_state(ydl, url, 'BiliBili', cookie_enabled=True, cookie_profile=PROFILE,
+                             extraction_succeeded=True) is AuthState.INVALID

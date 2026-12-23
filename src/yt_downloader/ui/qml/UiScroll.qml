@@ -3,6 +3,7 @@ import QtQuick.Controls.Basic
 
 Flickable {
     id: root
+    property alias wheelController: wheel
     clip: true
     contentWidth: width
     readonly property int contentInsetRight: scrollbar.width + scrollbar.edgeInset + 4

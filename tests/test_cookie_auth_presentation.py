@@ -100,6 +100,8 @@ def test_cookie_presentation_matrix(qapp, tmp_path, domain, auth, success, used,
         assert media.auth_state is auth and page.video.auth_state is auth
     else:
         page.set_cookie_parse_error('TEMPORARY_EXTRACTOR_ERROR', auth_state=auth, cookie_used=used)
+    if domain == 'bilibili.com' and auth is AuthState.UNKNOWN:
+        key, tone = 'download.cookie_unknown_unused', 'neutral'
     assert page._cookie_status_key == key
     assert page.state['cookieAuthSeverity'] == tone
     assert page.state['cookieAuthInvalid'] is (auth is AuthState.INVALID)

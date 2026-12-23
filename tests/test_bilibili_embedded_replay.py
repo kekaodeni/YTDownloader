@@ -156,7 +156,7 @@ def test_embedded_replay_qml_renders_shared_collection_controls(qapp, quick_wind
     assert select_all.property('checkState').value == 0
     assert button.property('text') == '下载 0 个项目'
     task_list = find_item(quick_window, 'taskList')
-    task_list.setProperty('contentY', -400)
+    task_list.setProperty('contentY', task_list.property('originY') + max(0, task_list.property('contentHeight') - task_list.height()))
     run_frames(qapp, 60)
     checkbox = find_item(quick_window, 'collectionEntryCheck-0')
     assert checkbox.property('enabled')

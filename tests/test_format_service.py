@@ -9,6 +9,17 @@ from yt_downloader.core.models import CodecPreference, FormatOption
 from yt_downloader.services.media_metadata import resolve_metadata
 
 
+def test_bilibili_portrait_keeps_available_60_fps_tier_distinct():
+    formats = [
+        dict(format_id=str(qn), ext='mp4', width=1080, height=1920, quality=qn,
+             fps=fps, vcodec='avc1.640032', acodec='mp4a.40.2')
+        for qn, fps in [(80, 30), (116, 59.94)]
+    ]
+    media = resolve_metadata({'extractor_key': 'BiliBili', 'formats': formats},
+                             'https://www.bilibili.com/video/BV1LiCtzeE9p/')
+    assert [option.label for option in media.formats] == ['1080p 60 FPS 竖屏', '1080p 竖屏']
+
+
 def test_bilibili_1080p60_quality_groups_encoder_measurements_without_loss():
     # Redacted exact-video metadata: quality 116 is the site's 1080P60 tier.
     # The three measured FPS values are encoder-specific, not three UI tiers.
