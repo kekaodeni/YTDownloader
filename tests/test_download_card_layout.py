@@ -69,8 +69,9 @@ def test_independent_cards_and_action_pairs(quick_window, qapp, tmp_path, width,
     done_color = find_item(w, 'taskProgress-done').property('fillColor')
     active_color = find_item(w, 'taskProgress-live').property('fillColor')
     assert done_color != active_color
-    # The second task leads only while active. Cancelling restores creation order.
+    # The newer task keeps its position through pause and cancellation.
     assert pos(second).y() + second.height() < pos(first).y()
+    newest_y = pos(second).y()
     for left, right in (('Open-done', 'Folder-done'), ('Pause-live', 'Cancel-live')):
         a, b = (find_item(w, 'task' + key) for key in (left, right))
         assert pos(a).y() == pos(b).y()
@@ -91,11 +92,16 @@ def test_independent_cards_and_action_pairs(quick_window, qapp, tmp_path, width,
     page.pause_requested.connect(events.append)
     click_item(w, find_item(w, 'taskPause-live'))
     assert events == ['live']
+    page.paused_task('live')
+    run_frames(qapp)
+    assert pos(second).y() == pytest.approx(newest_y, abs=1)
+    assert pos(second).y() + second.height() < pos(first).y()
     page.fail_task('live', TaskStatus.CANCELLED)
     run_frames(qapp)
     stopped_color = find_item(w, 'taskProgress-live').property('fillColor')
     assert stopped_color not in (active_color, done_color)
-    assert pos(first).y() + first.height() < pos(second).y()
+    assert pos(second).y() == pytest.approx(newest_y, abs=1)
+    assert pos(second).y() + second.height() < pos(first).y()
     assert page.tasks.count == 2
     page.remove_task('done')
     run_frames(qapp, 380)
