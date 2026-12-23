@@ -30,6 +30,11 @@ def test_scrollbar_has_fixed_hit_area_and_never_shifts_content_on_hover(quick_wi
     run_frames(qapp)
     scroll = find_item(quick_window, 'settingsScroll')
     bar = scrollbar_for(scroll)
+    # The compact settings page fits at the default height on some systems.
+    assert bar.isVisible() == (scroll.property('contentHeight') > scroll.height())
+    quick_window.root.resize(880, 580)
+    run_frames(qapp, 180)
+    assert bar.isVisible()
     assert bar.width() == 12
     width = scroll.width()
     QTest.mouseMove(quick_window.root, QPointF(0, 0).toPoint())

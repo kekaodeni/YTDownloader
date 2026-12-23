@@ -7,7 +7,24 @@ TextField {
     implicitWidth: 200
     leftPadding: 12
     rightPadding: 12
-    color: enabled ? theme.state.text : theme.state.disabled
+    // Keep both ends of a long path or media address identifiable at rest.
+    // The editable value, selection, clipboard and accessible text stay intact.
+    property bool elideWhenInactive: false
+    property string abbreviatedText: text
+    readonly property bool abbreviated: elideWhenInactive && !activeFocus && text.length > 0
+                                        && contentWidth > width - leftPadding - rightPadding
+    readonly property color foreground: enabled ? theme.state.text : theme.state.disabled
+    color: abbreviated ? "transparent" : foreground
+    Text {
+        anchors.left: parent.left; anchors.leftMargin: control.leftPadding
+        anchors.verticalCenter: parent.verticalCenter
+        width: Math.max(0, control.width - control.leftPadding - control.rightPadding)
+        text: control.abbreviated ? control.abbreviatedText : ""
+        visible: control.abbreviated
+        color: control.foreground; font: control.font
+        elide: Text.ElideMiddle; textFormat: Text.PlainText
+        Accessible.ignored: true
+    }
     placeholderTextColor: theme.state.muted
     selectionColor: theme.state.selection
     selectedTextColor: theme.state.text
@@ -20,24 +37,10 @@ TextField {
     property bool parsing: false
     readonly property bool showFocus: enabled && activeFocus && !parsing
     readonly property int focusOutset: 2
-    background: Rectangle {
-        radius: 6
-        color: control.enabled ? theme.state.surface : theme.state.subtle
-        border.width: 1
-        border.color: control.showFocus ? theme.state.accent
-                    : control.enabled && control.hovered ? Qt.tint(theme.state.controlStroke, Qt.alpha(theme.state.secondary, .36))
-                    : theme.state.controlStroke
-        Behavior on border.color { ColorAnimation { duration: motion.reduced ? 0 : motion.micro } }
-
-        // The outer stroke stays outside the text box and never affects layout.
-        Rectangle {
-            anchors.fill: parent; anchors.margins: -control.focusOutset
-            radius: parent.radius + control.focusOutset
-            color: "transparent"
-            border.width: control.focusOutset
-            border.color: theme.state.accent
-            opacity: control.showFocus ? (theme.state.dark ? .18 : .14) : 0
-            Behavior on opacity { NumberAnimation { duration: motion.reduced ? 0 : motion.micro } }
-        }
+    background: UiInputFrame {
+        focused: control.showFocus
+        interactive: control.enabled
+        hovered: control.hovered
+        outset: control.focusOutset
     }
 }

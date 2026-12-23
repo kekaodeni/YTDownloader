@@ -36,11 +36,10 @@ ComboBox {
         Behavior on rotation { NumberAnimation { duration: motion.reduced ? 0 : motion.popup; easing.type: motion.easing } }
         source: assetsBase + "icons/chevron_down_" + (theme.state.dark ? "dark" : "light") + ".svg"
     }
-    background: Rectangle {
-        radius: 5; color: control.enabled ? theme.state.surface : theme.state.subtle
-        border.color: control.visualFocus || control.popup.visible ? theme.state.accent : control.hovered ? theme.state.muted : theme.state.controlStroke
-        border.width: control.visualFocus ? 2 : 1
-        Behavior on border.color { ColorAnimation { duration: motion.micro } }
+    background: UiInputFrame {
+        focused: control.visualFocus || control.popup.visible
+        interactive: control.enabled
+        hovered: control.hovered
     }
     delegate: ItemDelegate {
         // Native ComboBox connects AbstractButton.hoveredChanged to a
@@ -64,7 +63,9 @@ ComboBox {
             radius: 6
             // Interpolating transparent black over the popup creates a dark
             // intermediate frame on both entry and exit. Match its surface.
-            color: parent.selectedOption || parent.highlighted ? theme.state.selection
+            // The checkmark keeps the committed value visible while keyboard
+            // navigation previews another row with the single blue highlight.
+            color: parent.highlighted || (control.highlightedIndex < 0 && parent.selectedOption) ? theme.state.selection
                    : optionHover.hovered ? theme.state.subtle : theme.state.elevated
             Behavior on color { ColorAnimation { duration: motion.micro; easing.type: motion.easing } }
         }
@@ -186,9 +187,9 @@ ComboBox {
             else options.initializingViewport = false
         }
         onClosed: options.cancelFeedback()
-        transformOrigin: Item.Top
-        opacity: 0; scale: motion.popupScale
-        enter: UiPopupEnter { }
-        exit: UiPopupExit { }
+        // A wide list must not slide sideways as the pointer enters it.
+        opacity: 0
+        enter: Transition { NumberAnimation { property: "opacity"; to: 1; duration: motion.popup; easing.type: motion.easing } }
+        exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: motion.micro; easing.type: motion.exitEasing } }
     }
 }

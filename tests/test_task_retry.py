@@ -25,6 +25,8 @@ def test_failed_card_retry_reuses_task_without_reparsing(qapp, qtbot, tmp_path, 
     paths = AppPaths.discover(tmp_path / "app-data")
     paths.ensure()
     controller = AppController(qapp, paths)
+    # The simulated failure must not register or send a real Windows toast.
+    monkeypatch.setattr(controller.notification_sink, "send", lambda *_: None)
     controller.window.show()
     page = controller.window.download_page
     request = replace(_request(tmp_path / "chosen"), filename_stem="chosen.name",

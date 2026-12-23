@@ -32,9 +32,12 @@ def test_toolbox_combined_action(quick_window, qapp, media, tmp_path):
     run_frames(qapp)
     action = find_item(window, 'toolbox-action')
     assert not action.isEnabled()
+    hint = find_item(window, 'assetSelectionHint')
+    assert hint.property('text') == window.i18n.messages['download.subtitle_embed_select']
     click_item(window, find_item(window, 'toolbox-subtitle-en'))
     run_frames(qapp)
     assert action.isEnabled()
+    assert 'SRT × 1' in hint.property('text')
     click_item(window, action)
     assert len(requests) == 1
     request, = requests
@@ -91,3 +94,57 @@ def test_quick_page_changes_keep_tabs_and_choices(quick_window, qapp, media, red
     page.toggleAsset(1)
     run_frames(qapp)
     assert not find_item(window, 'toolbox-action').isEnabled()
+
+
+def test_asset_changes_clear_old_outputs_and_ignore_late_preview(qapp, media, tmp_path):
+    from yt_downloader.ui.quick_toolbox import ToolboxPresenter
+    page = ToolboxPresenter(str(tmp_path), SimpleNamespace(add=lambda _: "image://old"))
+    page.show_video(media)
+    page.toggleAsset(1)
+    page.selectToolSubtitle("en", True)
+    page.tool_completed(SimpleNamespace(warning_count=0, files=[tmp_path / "old.srt"]))
+    assert page.state["resultFiles"]
+    page.set_url("https://example.org/other")
+    page.set_tool_preview(media.thumbnail_url, b"late")
+    assert not page.state["thumbnail"]
+    assert not page.state["resultFiles"] and not page.state["toolStatus"]
+    assert not page.subtitleEntries.rows and not page.state["toolSubtitleLanguages"]
+    page.show_video(media)
+    assert page.state["saveCover"] and page.state["saveSubtitles"]
+    assert not page.state["toolSubtitleLanguages"]
+    assert page.subtitleEntries.rows[0]["selected"] is False
+
+
+def test_auto_only_asset_keyboard_selection_updates_one_row(quick_window, qapp, monkeypatch):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    w = quick_window
+    w.root.resize(1200, 850)
+    w._select_page(2)
+    page = w.toolbox_page
+    page.selectCategory(1)
+    page.show_video(resolve_metadata(dict(id="auto", title="Auto only", automatic_captions={
+        "en": [dict(ext="vtt", url="https://example.org/en.vtt")],
+        "es": [dict(ext="vtt", url="https://example.org/es.vtt")]}), "https://example.org/watch"))
+    run_frames(qapp, 300)
+    assert find_item(w, "assetSelectionHint").property('text') == w.i18n.messages['toolbox.enable_auto']
+    hint = find_item(w, "toolbox-subtitleAvailability")
+    assert hint.isVisible() and "2" in hint.property("text")
+    action = find_item(w, "toolbox-action")
+    assert not action.isEnabled()
+    click_item(w, find_item(w, "toolbox-includeAuto"))
+    run_frames(qapp)
+    assert not hint.isVisible()
+    row = find_item(w, "toolbox-subtitle-en")
+    row.forceActiveFocus()
+    with monkeypatch.context() as scoped:
+        scoped.setattr(page.subtitleEntries, "replace", lambda _: pytest.fail("single tick rebuilt the list"))
+        for checked in (True, False):
+            QTest.keyClick(w.root, Qt.Key_Space)
+            run_frames(qapp, 100)
+            assert row.hasActiveFocus() and row.property("checked") is checked
+            assert action.isEnabled() is checked
+    click_item(w, find_item(w, "toolbox-includeAuto"))
+    run_frames(qapp)
+    page.selectToolSubtitle("en", True)
+    assert not action.isEnabled() and not page.state["toolSubtitleLanguages"]

@@ -15,7 +15,7 @@ class ToolboxPresenter(DownloadPresenter):
     def __init__(self, directory, images, parent=None, translator=None):
         super().__init__(directory, images, parent, translator)
         self.update(category=0, saveCover=True, saveSubtitles=False, toolBusy=False, thumbnailChoices=[], thumbnailIndex=0,
-                    toolSubtitleChoices=[], toolSubtitleLanguages=[], includeAuto=False,
+                    toolAutoCount=0, toolSubtitleLanguages=[], includeAuto=False,
                     toolSubtitleFormat='srt', resultFiles=[], toolStatus='', toolWarningCount=0)
         self._tool_status_key = ''
         self._tool_status_params = {}
@@ -50,6 +50,14 @@ class ToolboxPresenter(DownloadPresenter):
         # Media tools always present the result inline.
         pass
 
+    def _invalidate_media(self):
+        super()._invalidate_media()
+        self._preview_url = ''
+        self._tool_status_key = ''
+        self._subtitle_rows.replace([])
+        self.update(thumbnail='', thumbnailChoices=[], thumbnailIndex=0, toolAutoCount=0,
+                    toolSubtitleLanguages=[], resultFiles=[], toolStatus='')
+
     def show_video(self, video, **_kwargs):
         super().show_video(video)
         self.update(thumbnailIndex=0, toolSubtitleLanguages=[], resultFiles=[])
@@ -73,14 +81,14 @@ class ToolboxPresenter(DownloadPresenter):
             self.update(thumbnailIndex=index)
             self._select_preview(choices[index]['url'])
         manual = {track.language for track in self.video.subtitles if self._supported(track)} if self.video else set()
-        auto = ({track.language for track in self.video.automatic_captions if self._supported(track)} - manual
-                if self.video and self._state['includeAuto'] else set())
-        codes = sorted(manual) + sorted(auto)
+        auto = {track.language for track in self.video.automatic_captions if self._supported(track)} - manual if self.video else set()
+        codes = sorted(manual) + (sorted(auto) if self._state['includeAuto'] else [])
         selected = [code for code in self._state['toolSubtitleLanguages'] if code in codes]
-        self.update(toolSubtitleLanguages=selected,
-                    toolSubtitleChoices=[dict(code=code, name=language_name(code), auto=code in auto,
-                                              selected=code in selected) for code in codes])
-        self._subtitle_rows.replace([dict(id=row['code'], **row) for row in self._state['toolSubtitleChoices']])
+        # Keep track data in the model only. Every QML state binding otherwise
+        # marshals the entire list again on every checkbox click.
+        self._subtitle_rows.replace([dict(id=code, code=code, name=language_name(code),
+                                          auto=code in auto, selected=code in selected) for code in codes])
+        self.update(toolSubtitleLanguages=selected, toolAutoCount=len(auto))
         if self._tool_status_key:
             self.update(toolStatus=self._t(self._tool_status_key, self._tool_status_params))
 
@@ -123,13 +131,19 @@ class ToolboxPresenter(DownloadPresenter):
 
     @Slot(str, bool)
     def selectToolSubtitle(self, code, selected):
-        valid = {row['code'] for row in self._state['toolSubtitleChoices']}
-        if code not in valid:
+        index = next((i for i, row in enumerate(self._subtitle_rows.rows) if row['code'] == code), None)
+        if self._state['toolBusy'] or index is None:
+            return
+        row = self._subtitle_rows.rows[index]
+        if row['selected'] == selected:
             return
         languages = set(self._state['toolSubtitleLanguages'])
-        languages.add(code) if selected else languages.discard(code)
+        if selected:
+            languages.add(code)
+        else:
+            languages.discard(code)
+        self._subtitle_rows.update_at(index, dict(row, selected=selected))
         self.update(toolSubtitleLanguages=sorted(languages))
-        self._refresh_tools()
 
     @Slot(str)
     def setToolSubtitleFormat(self, value):

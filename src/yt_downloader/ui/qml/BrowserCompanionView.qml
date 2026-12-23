@@ -23,7 +23,7 @@ Rectangle {
         id: scroll
         objectName: "browserCompanionScroll"
         anchors.fill: parent
-        contentHeight: body.implicitHeight + 20
+        contentHeight: paddedHeight(body.implicitHeight)
         ColumnLayout {
             id: body
             width: Math.min(980, scroll.width - scroll.contentInsetRight)

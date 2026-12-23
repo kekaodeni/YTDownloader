@@ -103,3 +103,56 @@ def test_cancelled_card_reopens_original_link_for_review(qapp, tmp_path, monkeyp
         controller.window.update(allowClose=True)
         controller.window.close()
         controller.window.dispose()
+
+
+def test_one_task_menu_survives_ticks_but_closes_on_state_change_and_removal(quick_window, qapp, tmp_path):
+    w = quick_window
+    page = w.download_page
+    for task_id in ('a', 'b'):
+        page.add_task(replace(_request(tmp_path), task_id=task_id))
+        page.update_task(DownloadProgress(task_id, TaskStatus.DOWNLOADING_VIDEO, 1))
+    run_frames(qapp)
+    menu = find_item(w, 'taskContextMenu')
+    click_item(w, find_item(w, 'task-a'), Qt.RightButton)
+    run_frames(qapp, 150)
+    assert menu.property('visible')
+    page.update_task(DownloadProgress('a', TaskStatus.DOWNLOADING_VIDEO, 25))
+    run_frames(qapp, 80)
+    assert find_item(w, 'taskMenu-pause-a').isVisible()
+    page.paused_task('a')
+    run_frames(qapp, 180)
+    assert not menu.property('visible')
+    button = find_item(w, 'taskOptions-b')
+    button.forceActiveFocus()
+    QTest.keyClick(w.root, Qt.Key_Menu)
+    run_frames(qapp, 160)
+    assert find_item(w, 'taskMenu-pause-b').isVisible()
+    assert menu == find_item(w, 'taskContextMenu')
+    page.remove_task('b')
+    run_frames(qapp, 240)
+    assert not menu.property('visible')
+
+
+def test_summary_card_context_and_multiselect(quick_window, qapp, tmp_path):
+    from test_batch_summary import batch, finish
+    w = quick_window
+    page = w.download_page
+    for name in ('old', 'new'):
+        for req in batch(page, tmp_path, 2, name):
+            finish(page, req)
+    run_frames(qapp)
+    summary = find_item(w, 'summary:old')
+    click_item(w, summary, Qt.RightButton)
+    run_frames(qapp, 160)
+    assert not find_item(w, 'taskMenu-redownload-summary:old').isVisible()
+    click_item(w, find_item(w, 'taskMenu-details-summary:old'))
+    run_frames(qapp, 350)
+    assert page.tasks.get(0)['expanded']
+    click_item(w, find_item(w, 'taskMultiSelect'))
+    run_frames(qapp)
+    click_item(w, find_item(w, 'batchSelect-summary:old'))
+    assert page.state['selectedTaskIds'] == ['summary:old']
+    click_item(w, find_item(w, 'taskRemoveSelected'))
+    run_frames(qapp)
+    assert [r['id'] for r in page.tasks.rows] == ['summary:new']
+    assert page.taskCount == 2 and not page.state['taskSelecting']

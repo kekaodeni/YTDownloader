@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
-Rectangle {
+UiCard {
     id: root
     required property var item
     objectName: "task-" + item.id
@@ -10,84 +10,22 @@ Rectangle {
     height: implicitHeight
     readonly property bool choosing: download.state.taskSelecting && !item.cancel
     readonly property bool chosen: choosing && download.state.selectedTaskIds.includes(item.id)
-    color: chosen ? Qt.tint(theme.state.surface, Qt.alpha(theme.state.accent, .045)) : theme.state.surface; radius: 10
+    readonly property color statusColor: item.retry ? theme.state.danger
+        : item.open && !item.warningMessages.length ? theme.state.success : theme.state.secondary
+    color: chosen ? Qt.tint(theme.state.surface, Qt.alpha(theme.state.accent, .045)) : theme.state.surface
     Behavior on color { ColorAnimation { duration: motion.fast } }
     HoverHandler { id: hover }
     border.color: chosen ? Qt.alpha(theme.state.accent, .42) : hover.hovered ? Qt.alpha(theme.state.accent, .33) : theme.state.stroke
     Behavior on border.color { ColorAnimation { duration: motion.fast } }
+    required property TaskMenu actions
+    readonly property alias menuButton: options
     TapHandler {
         acceptedButtons: Qt.RightButton
         onTapped: function(point, button) {
-            actions.popup(root, point.position.x, point.position.y)
+            root.actions.present(root, point.position)
         }
     }
-    component Command: UiMenuItem {
-        required property string command
-        required property string labelKey
-        required property string glyph
-        objectName: "taskMenu-" + command + "-" + root.item.id
-        text: i18n.messages[labelKey]
-        icon.source: assetsBase + "icons/" + glyph + "_regular.svg"
-        implicitHeight: visible ? 36 : 0
-        onTriggered: download.taskAction(root.item.id, command)
-    }
-    UiMenu {
-        id: actions
-        lightweight: true
-        // Never move a different command under the pointer as a transfer finishes.
-        readonly property string taskStatus: root.item.status
-        onTaskStatusChanged: if (visible) close()
-        spacing: 0
-        implicitWidth: {
-            let w = 184
-            for (let i = 0; i < count; i++) {
-                const entry = itemAt(i)
-                if (entry) w = Math.max(w, entry.implicitWidth + 16)
-            }
-            return Math.min(w, root.width - 24)
-        }
-        onClosed: if (options.visible) options.forceActiveFocus()
-        Command {
-            command: "pause"; labelKey: "task.action.pause"; glyph: "pause"
-            visible: root.item.pauseEnabled
-        }
-        Command {
-            command: "resume"; labelKey: "task.action.resume"; glyph: "resume"
-            visible: root.item.resumeEnabled
-        }
-        Command {
-            command: "cancel"; labelKey: "update.cancel_download"; glyph: "dismiss"
-            visible: root.item.cancel && root.item.cancelEnabled
-        }
-        Command {
-            command: "retry"; labelKey: "action.retry"; glyph: "retry"
-            visible: root.item.retry && !root.choosing
-        }
-        Command {
-            command: "open"; labelKey: "action.open_file"; glyph: "open"
-            visible: root.item.open
-        }
-        Command {
-            command: "folder"; labelKey: "action.open_folder"; glyph: "folder"
-            visible: root.item.folder
-        }
-        Command {
-            command: "redownload"; labelKey: "action.redownload"; glyph: "retry"
-            visible: !root.item.cancel && !root.item.retry && !root.choosing
-            enabled: !download.state.busy
-        }
-        Command { command: "copy"; labelKey: "action.copy_link"; glyph: "copy" }
-        MenuSeparator {
-            padding: 5
-            contentItem: Rectangle { implicitHeight: 1; color: theme.state.stroke }
-        }
-        Command {
-            objectName: "taskRemove-" + root.item.id
-            command: "remove"; glyph: "delete"; destructive: true
-            labelKey: root.item.cancel ? "app.delete_task_accept" : "task.remove_card"
-            enabled: !root.item.cancel || root.item.cancelEnabled
-        }
-    }
+    Keys.onMenuPressed: actions.present(root, null)
     component TaskAction: UiButton {
         id: action
         implicitHeight: Math.max(34, implicitContentHeight + 10)
@@ -137,9 +75,9 @@ Rectangle {
                         implicitWidth: 36; implicitHeight: 32; appearance: "quiet"
                         leftPadding: 6; rightPadding: 6
                         icon.source: assetsBase + "icons/more_regular.svg"; hint: i18n.messages["common.more"]
-                        ToolTip.visible: hovered && !actions.visible
+                        ToolTip.visible: hovered && !root.actions.visible
                         Accessible.name: hint
-                        onClicked: actions.openAtButton(options, true, 0)
+                        onClicked: root.actions.present(root, null)
                     }
                 }
             }
@@ -158,11 +96,20 @@ Rectangle {
                     text: root.item.warningMessages && root.item.warningMessages.length
                           ? (i18n.messages[root.item.statusKey] || root.item.statusText) + " · " + root.item.warningMessages.map(function(message) { return i18n.sourceText(message) }).join(" · ")
                           : (i18n.messages[root.item.statusKey] || root.item.statusText)
-                    role: "Secondary"; color: root.item.open && !root.item.warningMessages.length ? theme.state.success : theme.state.secondary; wrapMode: Text.Wrap
+                    role: "Secondary"; color: root.statusColor; wrapMode: Text.Wrap
                 }
-                UiText { text: root.item.percentText; role: "Numeric" }
+                UiText { text: root.item.percentText; role: "Numeric"; color: root.item.stopping || root.item.open ? root.statusColor : theme.state.text }
             }
-            UiProgress { Layout.fillWidth: true; objectName: "taskProgress-" + root.item.id; value: root.item.progressValue / 100; indeterminate: root.item.indeterminate; immediate: root.item.stopping || root.item.open }
+            UiProgress {
+                Layout.fillWidth: true
+                objectName: "taskProgress-" + root.item.id
+                value: root.item.progressValue / 100
+                indeterminate: root.item.indeterminate
+                immediate: root.item.stopping || root.item.open
+                fillColor: root.item.open || root.item.retry ? root.statusColor
+                         : root.item.stopping ? Qt.alpha(theme.state.muted, .6) : theme.state.accent
+                endColor: immediate ? fillColor : theme.state.dark ? "#99DFF8" : "#369DF5"
+            }
             Item {
                 id: bottom
                 Layout.fillWidth: true
@@ -185,12 +132,25 @@ Rectangle {
                     Metric {
                         id: bytes
                         objectName: "taskBytes-" + root.item.id
-                        text: root.item.sizeTemplate ? i18n.messages[root.item.sizeTemplate].replace("{downloaded}", root.item.sizeDownloaded || "—").replace("{total}", root.item.sizeEstimated ? i18n.messages["task.estimate"].replace("{size}", root.item.sizeTotal || "—") : (root.item.sizeTotal || "—")) : root.item.size
+                        text: {
+                            const row = root.item
+                            if (row.open) return row.sizeTotal || "—"
+                            if (!row.sizeTemplate) return row.size
+                            const total = row.sizeEstimated
+                                ? i18n.messages["task.estimate"].replace("{size}", row.sizeTotal) : row.sizeTotal
+                            if (row.sizeDownloaded === "—") return total === "—" ? "" : total
+                            if (total === "—") return row.sizeDownloaded
+                            return i18n.messages[row.sizeTemplate].replace("{downloaded}", row.sizeDownloaded).replace("{total}", total)
+                        }
                     }
                     Metric {
                         id: eta
                         objectName: "taskEta-" + root.item.id
                         visible: root.item.live
+                        // Reserve the metric slot while the sample rate settles.
+                        opacity: root.item.etaTime && root.item.etaTime !== "—" ? 1 : 0
+                        Accessible.ignored: !opacity
+                        Behavior on opacity { NumberAnimation { duration: motion.fast } }
                         text: root.item.etaTemplate ? i18n.messages[root.item.etaTemplate].replace("{time}", root.item.etaTime || "—") : root.item.eta
                     }
                 }

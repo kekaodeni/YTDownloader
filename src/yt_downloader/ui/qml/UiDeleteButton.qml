@@ -8,7 +8,7 @@ UiButton {
     readonly property bool emphasized: enabled && (hovered || down || visualFocus)
     palette.buttonText: !enabled ? theme.state.disabled : emphasized ? theme.state.danger : theme.state.text
     background: Rectangle {
-        radius: 5
+        radius: 7
         color: !control.enabled ? theme.state.subtle : control.emphasized
              ? Qt.tint(theme.state.surface, Qt.alpha(theme.state.danger, control.down ? .13 : .06))
              : theme.state.surface

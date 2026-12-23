@@ -11,8 +11,8 @@ MenuItem {
     font.family: theme.fontFamily("Body", text)
     font.pointSize: theme.fontSize("Body")
     font.weight: theme.fontWeight("Body")
-    property bool pointerHovered: pointerHover.hovered
-    HoverHandler { id: pointerHover }
+    // Let Menu own the single active row when switching input devices.
+    hoverEnabled: true
     icon.source: destructive ? assetsBase + "icons/delete_regular.svg" : ""
     icon.width: 18
     icon.height: 18
@@ -27,7 +27,7 @@ MenuItem {
         id: menuHighlight
         objectName: "menuHighlight-" + control.text
         color: theme.state.selection
-        readonly property bool active: control.enabled && (control.highlighted || control.pointerHovered)
+        readonly property bool active: control.enabled && control.highlighted
         // Retire the old row even if its fade-in has not yet finished.
         property real intensity: active ? 1 : 0
         opacity: active ? intensity : 0

@@ -18,9 +18,9 @@ UiButton {
     Accessible.role: Accessible.PageTab
     Accessible.selected: selected
     background: Rectangle {
-        radius: 9
+        radius: 10
         // Press feedback comes from UiButton's existing scale, not darkening.
-        color: theme.state.subtle
+        color: navButton.selected ? "transparent" : theme.state.navHover
         opacity: (!navButton.selected && navButton.hovered) || navButton.visualFocus ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: motion.micro } }
         border.width: navButton.visualFocus ? 2 : 0

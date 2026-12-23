@@ -354,3 +354,30 @@ def test_mouse_move_highlights_exactly_one_menu_item_without_dark_trails(quick_w
         run_frames(qapp,20)
         assert [x.objectName() for x in highlights if x.opacity()>0] == ['menuHighlight-'+label]
         assert target.property('color').name() == quick_window.theme.state['selection'].lower()
+
+    QTest.keyClick(quick_window.root, Qt.Key_Down)
+    run_frames(qapp, 120)
+    active = [x.objectName() for x in highlights if x.opacity() > 0]
+    assert len(active) == 1 and active[0] != 'menuHighlight-复制链接'
+
+
+def test_history_management_commands_fit_narrow_window_in_all_locales(quick_window, tmp_path, qapp):
+    w = quick_window
+    w.root.resize(500, 560)
+    page = prepare(w, tmp_path, qapp)
+    page.manage(True)
+    for lang in w.i18n.languages:
+        w.i18n.setLanguage(lang['locale'])
+        run_frames(qapp, 120)
+        toolbar = find_item(w, 'historyManagementToolbar')
+        bounds = []
+        for name in ('historyDeleteSelected', 'historyClear', 'historyManageToggle'):
+            item = find_item(w, name)
+            point = item.mapToItem(toolbar, QPointF())
+            x, y = point.x(), point.y()
+            right, bottom = x + item.width(), y + item.height()
+            assert 0 <= x < right <= toolbar.width() + 1, (lang, name)
+            assert 0 <= y < bottom <= toolbar.height() + 1, (lang, name)
+            assert all(x >= r or y >= b for r, b in bounds), (lang, name)
+            bounds.append((right, bottom))
+        assert find_item(w, 'historyList').height() > 120

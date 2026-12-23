@@ -66,7 +66,10 @@ $found = @($history | Where-Object { $_.Tag -eq $p.tag }).Count -gt 0
     try:
         result = subprocess.run([str(powershell), '-NoProfile', '-NonInteractive',
                                  '-EncodedCommand', _encoded_script(script)],
-                                stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=15,
+                                # Only the success JSON is consumed. Windows PowerShell
+                                # may write localized errors in the system code page.
+                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                stderr=subprocess.DEVNULL, timeout=15,
                                 creationflags=subprocess.CREATE_NO_WINDOW)
     except subprocess.TimeoutExpired:
         # Do not include the encoded title/body payload in application logs.

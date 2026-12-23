@@ -14,11 +14,14 @@ FocusScope {
         const children = row.children
         for (let i = 0; i < count; ++i) {
             const tab = children[i]
-            if (tab && tab.fullWidth) total += tab.fullWidth + row.spacing
+            if (tab && tab.fullWidth) total += tab.fullWidth + (i ? row.spacing : 0)
         }
         return total
     }
-    readonly property bool compact: naturalWidth > width
+    // Spend some horizontal padding before hiding every label. Use the same
+    // metrics in both states so selecting a tab cannot move its neighbours.
+    readonly property int trim: count ? Math.max(0, Math.ceil((naturalWidth - width) / count)) : 0
+    readonly property bool compact: trim > 14
     implicitHeight: 42
     activeFocusOnTab: true
     function move(delta) { activated((currentIndex + count + delta) % count) }
@@ -45,11 +48,17 @@ FocusScope {
                 iconName: modelData.icon
                 compact: bar.compact
                 TextMetrics { id: metrics; font: tab.font; text: tab.text }
-                readonly property int fullWidth: Math.ceil(metrics.advanceWidth) + 64
+                TextMetrics {
+                    id: selectedMetrics
+                    font.family: tab.font.family; font.pointSize: tab.font.pointSize
+                    font.weight: Font.DemiBold
+                    text: tab.text
+                }
+                readonly property int fullWidth: Math.ceil(Math.max(metrics.advanceWidth, selectedMetrics.advanceWidth)) + 60
                 implicitWidth: fullWidth
-                width: compact ? Math.min(60, Math.floor((bar.width + row.spacing) / bar.count) - row.spacing) : fullWidth
+                width: compact ? Math.min(60, Math.floor((bar.width + row.spacing) / bar.count) - row.spacing) : fullWidth - bar.trim
                 height: 38
-                leftPadding: compact ? (width - 20) / 2 : 12
+                leftPadding: compact ? (width - 20) / 2 : Math.max(6, 12 - Math.ceil(bar.trim / 2))
                 rightPadding: leftPadding
                 selected: index === bar.currentIndex
                 onClicked: { bar.forceActiveFocus(Qt.MouseFocusReason); bar.activated(index) }

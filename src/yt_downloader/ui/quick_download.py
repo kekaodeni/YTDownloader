@@ -1113,8 +1113,7 @@ class DownloadPresenter(ViewState):
             return
         self._batches[batch_id] = tuple(request.task_id for request in requests)
 
-    def _dismiss_summary(self, batch_id):
-        self.taskRowsChanging.emit()
+    def _retire_summary(self, batch_id):
         del self._summary_expanded[batch_id]
         self._dismissed_batches.add(batch_id)
         # Only successful/cancelled presentation snapshots are retired. Failed
@@ -1125,8 +1124,6 @@ class DownloadPresenter(ViewState):
             if card and card.status in {TaskStatus.COMPLETED, TaskStatus.CANCELLED}:
                 self.cards.pop(task_id)
                 self._terminal_task_ids.discard(task_id)
-        self._tasks.remove('summary:' + batch_id)
-        self._sync_task_selection()
 
     def _refresh_batch_summary(self, batch_id):
         members = self._batches.get(batch_id, ())
@@ -1174,7 +1171,7 @@ class DownloadPresenter(ViewState):
             self._summary_expanded[batch_id] = not self._summary_expanded[batch_id]
             self._refresh_batch_summary(batch_id)
         elif action == 'remove':
-            self._dismiss_summary(batch_id)
+            self.remove_task(summary_id)
         elif action == 'folder':
             task_id = next((key for key in self._batches[batch_id] if key in self.cards), None)
             if task_id:
@@ -1273,8 +1270,10 @@ class DownloadPresenter(ViewState):
         self.update_task(DownloadProgress(task_id, TaskStatus.FETCHING_METADATA))
 
     def _removable_ids(self):
-        # Batch summaries have their own dismissal and may include hidden cards.
-        return [row['id'] for row in self._tasks.rows if row['id'] in self._terminal_task_ids]
+        # A folded summary counts as one removable card, independently of
+        # failed children that are still shown separately for retry.
+        return [row['id'] for row in self._tasks.rows
+                if row.get('kind') == 'summary' or row['id'] in self._terminal_task_ids]
 
     def _sync_task_selection(self):
         eligible = self._removable_ids()
@@ -1313,19 +1312,26 @@ class DownloadPresenter(ViewState):
         selected = set(self._state['selectedTaskIds'])
         if not self._state['taskSelecting'] or not selected:
             return
-        self.taskRowsChanging.emit()
-        for task_id in reversed(self._removable_ids()):
-            if task_id in selected:
-                self._drop_task_card(task_id)
+        self._remove_cards(selected.intersection(self._removable_ids()))
         self.selectTasks(False)
         self._sync_task_selection()
 
     def remove_task(self, task_id):
-        self.taskRowsChanging.emit()
-        self._drop_task_card(task_id)
+        self._remove_cards({task_id})
         self._sync_task_selection()
 
-    def _drop_task_card(self, task_id):
+    def _remove_cards(self, keys):
+        if not keys:
+            return
+        self.taskRowsChanging.emit()
+        for key in keys:
+            if key.startswith('summary:') and key[8:] in self._summary_expanded:
+                self._retire_summary(key[8:])
+            else:
+                self._retire_card(key)
+        self._tasks.remove_many(keys)
+
+    def _retire_card(self, task_id):
         card = self.cards.get(task_id)
         if (card and card.request.batch_id in self._batches
                 and card.request.batch_id not in self._dismissed_batches
@@ -1335,7 +1341,6 @@ class DownloadPresenter(ViewState):
             self._retired_batch_cards[task_id] = card
         self._terminal_task_ids.discard(task_id)
         self.cards.pop(task_id, None)
-        self._tasks.remove(task_id)
 
     def task_status(self, task_id):
         return self.cards[task_id].status if task_id in self.cards else None

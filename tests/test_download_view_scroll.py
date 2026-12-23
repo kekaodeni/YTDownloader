@@ -348,3 +348,57 @@ def test_empty_task_disclosure_has_no_instant_jump(quick_window, qapp, field, af
         assert all(abs(b['y'] - a['y']) <= 3 * distance / .170 * (b['at'] - a['at'] + .017) + 5
                    for a, b in zip(samples, samples[1:])), samples
     assert 0 <= view.property('contentY') - view.property('originY') <= max(0, view.property('contentHeight') - view.height()) + 1
+
+
+def test_one_task_reopening_advanced_at_bottom_keeps_button_in_reach(quick_window, qapp):
+    page = quick_window.download_page
+    video = sample_video()
+    page.show_video(video)
+    page.add_task(DownloadRequest('one', video, video.formats[0], Path(page.state['directory']), 'one'))
+    run_frames(qapp, 420)
+    view = find_item(quick_window, 'taskList')
+    toggle = find_item(quick_window, 'advancedOptionsToggle')
+    view.setProperty('contentY', view.property('originY') + view.property('contentHeight') - view.height())
+    run_frames(qapp, 70)
+    position = toggle.mapToScene(QPointF(toggle.width() / 2, toggle.height() / 2)).toPoint()
+    assert scene_y(view) < position.y() < scene_y(view) + view.height()
+    for opened in (True, False):
+        QTest.mouseClick(quick_window.root, Qt.LeftButton, Qt.NoModifier, position)
+        run_frames(qapp, 420)
+        assert page.state['advancedExpanded'] == opened
+        assert abs(scene_y(toggle) + toggle.height() / 2 - position.y()) < 2
+
+
+def test_short_list_avoids_a_late_clamp_on_collapse(quick_window, qapp):
+    w = quick_window
+    page = w.download_page
+    video = sample_video()
+    page.show_video(video)
+    page.add_task(DownloadRequest('one', video, video.formats[0], Path(page.state['directory']), 'one'))
+    run_frames(qapp, 400)
+    view = find_item(w, 'taskList')
+    toggle = find_item(w, 'advancedOptionsToggle')
+    compact_max = max(0, view.property('contentHeight') - view.height())
+    page.setAdvancedToggle('advancedExpanded', True)
+    run_frames(qapp, 400)
+    panel = find_item(w, 'advancedOptionsPanel')
+    height = panel.height()
+    excess = 70
+    view.setProperty('contentY', view.property('originY') + compact_max + excess)
+    run_frames(qapp, 80)
+    initial = scene_y(toggle)
+    assert initial >= scene_y(view)
+    samples = []
+    timer = QTimer()
+    timer.timeout.connect(lambda: samples.append((1 - panel.height() / height, scene_y(toggle) - initial)))
+    timer.start(8)
+    try:
+        click_item(w, toggle)
+        run_frames(qapp, 450)
+    finally:
+        timer.stop()
+    assert not page.state['advancedExpanded']
+    assert any(.1 < progress < .8 for progress, _ in samples)
+    # A direct end clamp leaves movement near zero for most of the animation.
+    assert all(abs(delta - excess * progress) <= 4 for progress, delta in samples), samples
+    assert abs(scene_y(toggle) - initial - excess) <= 2

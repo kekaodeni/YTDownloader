@@ -15,6 +15,9 @@ Item {
         {key: "settings.tools", icon: "terminal"}
     ]
     readonly property var activeScroll: [scroll3, scroll0, scroll1, scroll2, scroll4, scroll5][category]
+    // Keep the category rule aligned with the centred settings cards on wide screens.
+    readonly property real columnWidth: Math.min(980, scroll0.width - scroll0.contentInsetRight)
+    readonly property real columnInset: (scroll0.width - scroll0.contentInsetRight - columnWidth) / 2
     function selectCategory(index) { settings.selectCategory(index) }
     ColumnLayout {
         anchors.fill: parent
@@ -23,6 +26,8 @@ Item {
         RowLayout {
             Layout.fillWidth: true
             Layout.preferredHeight: 40
+            Layout.leftMargin: root.columnInset
+            Layout.rightMargin: root.columnInset + scroll0.contentInsetRight
             spacing: 12
             UiText { text: i18n.messages["nav.settings"]; role: "PageTitle" }
             UiText {
@@ -46,7 +51,9 @@ Item {
         }
         SectionTabs {
             objectName: "settingsNavigation"; itemPrefix: "settingsNav-"
-            Layout.fillWidth: true; Layout.rightMargin: 20
+            Layout.fillWidth: true
+            Layout.leftMargin: root.columnInset
+            Layout.rightMargin: root.columnInset + scroll0.contentInsetRight
             model: root.categories; currentIndex: root.category
             KeyNavigation.tab: root.activeScroll
             Keys.onReturnPressed: root.activeScroll.forceActiveFocus()
@@ -65,8 +72,8 @@ Item {
                         contentHeight: body0.implicitHeight
                         ColumnLayout {
                             id: body0
-                            width: Math.min(980, scroll0.width - scroll0.contentInsetRight)
-                            x: Math.max(0, (scroll0.width - scroll0.contentInsetRight - width) / 2); spacing: 16
+                            width: root.columnWidth
+                            x: root.columnInset; spacing: 16
                             UiText { Layout.fillWidth: true; text: i18n.messages[root.categories[1].key]; role: "SectionTitle"; wrapMode: Text.Wrap }
                             ColumnLayout {
                                 id: downloads
@@ -188,7 +195,7 @@ Item {
                         id: scroll1
                         objectName: root.category === 2 ? "settingsScroll" : "settingsScroll-2"
                         anchors.fill: parent; activeFocusOnTab: true
-                        contentHeight: body1.implicitHeight + 20
+                        contentHeight: paddedHeight(body1.implicitHeight)
                         Keys.onEscapePressed: function(event) {
                             event.accepted = privacyHelp.checked
                             if (event.accepted) {
@@ -200,8 +207,8 @@ Item {
                         }
                         ColumnLayout {
                             id: body1
-                            width: Math.min(980, scroll1.width - scroll1.contentInsetRight)
-                            x: Math.max(0, (scroll1.width - scroll1.contentInsetRight - width) / 2); spacing: 16
+                            width: root.columnWidth
+                            x: root.columnInset; spacing: 16
                             ColumnLayout {
                                 objectName: "settingsCategory-2"
                                 Layout.fillWidth: true; spacing: 16
@@ -255,11 +262,11 @@ Item {
                         id: scroll2
                         objectName: root.category === 3 ? "settingsScroll" : "settingsScroll-3"
                         anchors.fill: parent; activeFocusOnTab: true
-                        contentHeight: body2.implicitHeight + 20
+                        contentHeight: paddedHeight(body2.implicitHeight)
                         ColumnLayout {
                             id: body2
-                            width: Math.min(980, scroll2.width - scroll2.contentInsetRight)
-                            x: Math.max(0, (scroll2.width - scroll2.contentInsetRight - width) / 2); spacing: 16
+                            width: root.columnWidth
+                            x: root.columnInset; spacing: 16
                             UiText { Layout.fillWidth: true; text: i18n.messages[root.categories[3].key]; role: "SectionTitle"; wrapMode: Text.Wrap }
                             ColumnLayout { objectName: "settingsCategory-3"; Layout.fillWidth: true; spacing: 16
                                 SettingCard { Layout.fillWidth: true; title: i18n.messages["settings.network_connection"]
@@ -285,11 +292,11 @@ Item {
                         id: scroll3
                         objectName: root.category === 0 ? "settingsScroll" : "settingsScroll-0"
                         anchors.fill: parent; activeFocusOnTab: true
-                        contentHeight: body3.implicitHeight + 20
+                        contentHeight: paddedHeight(body3.implicitHeight)
                         ColumnLayout {
                             id: body3
-                            width: Math.min(980, scroll3.width - scroll3.contentInsetRight)
-                            x: Math.max(0, (scroll3.width - scroll3.contentInsetRight - width) / 2); spacing: 16
+                            width: root.columnWidth
+                            x: root.columnInset; spacing: 16
                             UiText { Layout.fillWidth: true; text: i18n.messages[root.categories[0].key]; role: "SectionTitle"; wrapMode: Text.Wrap }
                             ColumnLayout { objectName: "settingsCategory-0"; Layout.fillWidth: true; spacing: 16
                                 SettingCard { Layout.fillWidth: true
@@ -316,11 +323,11 @@ Item {
                         id: scroll4
                         objectName: root.category === 4 ? "settingsScroll" : "settingsScroll-4"
                         anchors.fill: parent; activeFocusOnTab: true
-                        contentHeight: body4.implicitHeight + 20
+                        contentHeight: paddedHeight(body4.implicitHeight)
                         ColumnLayout {
                             id: body4
-                            width: Math.min(980, scroll4.width - scroll4.contentInsetRight)
-                            x: Math.max(0, (scroll4.width - scroll4.contentInsetRight - width) / 2); spacing: 16
+                            width: root.columnWidth
+                            x: root.columnInset; spacing: 16
                             UiText { Layout.fillWidth: true; text: i18n.messages[root.categories[4].key]; role: "SectionTitle"; wrapMode: Text.Wrap }
                             ColumnLayout { objectName: "settingsCategory-4"; Layout.fillWidth: true; spacing: 16
                                 AboutView { Layout.fillWidth: true }
@@ -335,11 +342,11 @@ Item {
                         id: scroll5
                         objectName: root.category === 5 ? "settingsScroll" : "settingsScroll-5"
                         anchors.fill: parent; activeFocusOnTab: true
-                        contentHeight: body5.implicitHeight + 20
+                        contentHeight: paddedHeight(body5.implicitHeight)
                         ColumnLayout {
                             id: body5
-                            width: Math.min(980, scroll5.width - scroll5.contentInsetRight)
-                            x: Math.max(0, (scroll5.width - scroll5.contentInsetRight - width) / 2); spacing: 16
+                            width: root.columnWidth
+                            x: root.columnInset; spacing: 16
                             UiText { Layout.fillWidth: true; text: i18n.messages[root.categories[5].key]; role: "SectionTitle"; wrapMode: Text.Wrap }
                             ColumnLayout { objectName: "settingsCategory-5"; Layout.fillWidth: true; spacing: 16
                                 EngineCard { Layout.fillWidth: true }

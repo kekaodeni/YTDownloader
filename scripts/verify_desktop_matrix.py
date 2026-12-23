@@ -1,12 +1,16 @@
 """Exercise all supported languages and desktop densities in real Qt, offline."""
 import argparse
+from dataclasses import replace
 import json
 from pathlib import Path
 
 from PySide6.QtCore import QPointF, Qt, QObject
 from PySide6.QtWidgets import QApplication
 from verify_quick_ui import sample_video, wait
-from yt_downloader.core.models import AppSettings, DownloadProgress, DownloadRequest, ParseState, TaskStatus
+from yt_downloader.core.models import (
+    AppSettings, DownloadProgress, DownloadRequest, HistoryRecord, ParseState,
+    SubtitleTrack, TaskStatus, ThumbnailOption,
+)
 from yt_downloader.ui.quick_window import MainWindow
 
 
@@ -27,6 +31,13 @@ def main():
     out.mkdir(exist_ok=True, parents=True)
     def find(name):
         item = w.root.findChild(QObject, name)
+        if item is None:  # Repeater delegates belong to the visual tree.
+            pending = [w.root.contentItem()]
+            while pending:
+                candidate = pending.pop()
+                if candidate.objectName() == name:
+                    return candidate
+                pending.extend(candidate.childItems())
         assert item is not None, name
         return item
 
@@ -35,6 +46,14 @@ def main():
     def check(name, *ids, write=False):
         nonlocal scenes
         wait(350 if args.quick else 150)
+        # A newly exposed or resized window may defer its first animation tick.
+        # Don't mistake a transitional frame for the final layout.
+        page = find('pageHost-' + str(w.state['page']))
+        for _ in range(20):
+            if page.opacity() >= 1:
+                break
+            wait(20)
+        assert page.opacity() == 1, (name, 'page transition did not finish')
         image = w.grab()
         assert not image.isNull()
         for key in ids:
@@ -45,6 +64,18 @@ def main():
                     or y + item.height() > w.root.height() + 1 or item.width() <= 0):
                 issues.append([name, key, x, y, item.width(), item.height()])
                 write = True
+        for prefix in ('', 'toolbox-'):
+            if prefix + 'parseButton' not in ids:
+                continue
+            parse = find(prefix + 'parseButton')
+            manage = find(prefix + 'cookieManagementButton')
+            toggle = find(prefix + 'useCookieSwitch')
+            parse_x = parse.mapToScene(QPointF()).x()
+            manage_x = manage.mapToScene(QPointF()).x()
+            toggle_right = toggle.mapToScene(QPointF()).x() + toggle.width()
+            if parse.size() != manage.size() or abs(parse_x - manage_x) > 1 or toggle_right >= manage_x:
+                issues.append([name, 'mismatched actions', parse_x, manage_x, toggle_right, parse.width(), manage.width()])
+                write = True
         if write:
             image.scaledToWidth(w.root.width(), Qt.SmoothTransformation).save(str(out / (name + '.png')))
         scenes += 1
@@ -52,6 +83,19 @@ def main():
     page = w.download_page
     page.set_url(media.url)
     page.add_task(DownloadRequest("demo", media, media.formats[0], Path("D:/Videos"), media.title))
+    w.toolbox_page.set_url(media.url)
+    cover = 'https://example.org/cover.jpg'
+    w.toolbox_page.show_video(replace(
+        media, thumbnails=(ThumbnailOption(cover, 1920, 1080),),
+        subtitles=tuple(SubtitleTrack(lang, 'srt', '', data='Example') for lang in ('en', 'zh-CN', 'ja')),
+    ))
+    w.toolbox_page.set_tool_preview(cover, media.thumbnail_bytes)
+    w.toolbox_page.selectToolSubtitle('zh-CN', True)
+    w.history_page.set_records([
+        HistoryRecord(f'h-{n}', media.video_id, media.url, media.title, Path('D:/Videos/sample.mp4'),
+                      '1080p', 100_000_000, None, status, '2026-12-01 09:05')
+        for n, status in enumerate((TaskStatus.COMPLETED, TaskStatus.FAILED, TaskStatus.CANCELLED))
+    ])
     languages = w.i18n.languages
     if args.locale:
         languages = [lang for lang in languages if lang['locale'] == args.locale]
@@ -74,14 +118,29 @@ def main():
                 check(key + '-panel', 'collapseResult', 'downloadButton', 'technicalSummary', write=args.quick)
                 page.setPanelOpen(False)
                 check(key + '-queue', 'reopenResult', 'parseButton', write=args.quick)
+                w._select_page(1)
+                check(key + '-history', 'historyHeader', 'historyList', 'historySearch',
+                      'historyManageButton', 'historyRowMore-h-0', write=args.quick)
+                w.history_page.manage(True)
+                w.history_page.selectAll(True)
+                check(key + '-selection', 'historySelectAll', 'historyDeleteSelected',
+                      'historyManageToggle', 'historySelect-h-0', write=args.quick)
+                w.history_page.manage(False)
+                w.history_page.setQuery('no-match')
+                check(key + '-no-matches', 'historyClearSearch', 'historyEmpty', write=args.quick)
+                w.history_page.setQuery('')
                 w._select_page(3)
                 for category in (0, 1, 2, 3, 4, 5):
                     w.settings_page.selectCategory(category)
                     check(key + f'-prefs-{category}', 'settingsScroll', write=args.quick)
                 w._select_page(2)
-                for category in (0, 1, 2):
-                    w.toolbox_page.selectCategory(category)
-                    check(key + f'-tools-{category}', 'toolboxPage', write=args.quick)
+                # The two asset types share one page and may be selected together.
+                w.toolbox_page.selectCategory(0)
+                w.toolbox_page.toggleAsset(1)
+                check(key + '-assets', 'toolboxNavigation', 'toolboxMode-0', 'toolboxMode-1',
+                      'toolbox-parseButton', 'toolbox-cookieManagementButton', write=args.quick)
+                w.toolbox_page.selectCategory(2)
+                check(key + '-browser', 'toolboxNavigation', 'browser-install-guide', 'browserCompanionLoader', write=args.quick)
     report = dict(scenes=scenes, dpr=w.root.devicePixelRatio(), warnings=w.qml_warnings, issues=issues)
     (out / ('quick.json' if args.quick else 'matrix.json')).write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(out, scenes, len(issues), 'issues', len(w.qml_warnings), 'warnings', flush=True)

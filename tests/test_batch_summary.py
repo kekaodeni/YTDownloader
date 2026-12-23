@@ -148,3 +148,28 @@ def test_active_transfers_move_ahead_without_reordering_on_ticks(page, tmp_path)
     page.fail_task(ids[2], TaskStatus.FAILED)
     assert order() == ids
     assert list(page.cards) == ids
+
+
+@pytest.mark.parametrize('restart', [False, True])
+def test_bulk_summary_removal_never_consumes_failed_or_restarted_child(page, tmp_path, restart):
+    requests = batch(page, tmp_path, 3)
+    for request in requests[:2]:
+        finish(page, request)
+    path = tmp_path / 'batch-0.mkv'
+    path.write_bytes(b'keep file')
+    page.fail_task('batch-2', TaskStatus.FAILED)
+    page.selectTasks(True)
+    page.toggleTask('summary:batch')
+    if restart:
+        page.add_task(replace(requests[2], resume_partial=True))
+    removed = []
+    page.remove_requested.connect(removed.append)
+    page.removeSelectedTasks()
+    assert [row['id'] for row in page.tasks.rows] == ['batch-2']
+    assert not removed and path.read_bytes() == b'keep file'
+    assert page.task_status('batch-2') is (TaskStatus.RESUMING if restart else TaskStatus.FAILED)
+    if not restart:
+        page.add_task(replace(requests[2], resume_partial=True))
+    finish(page, requests[2])
+    assert page.taskCount == 1
+    assert [row['id'] for row in page.tasks.rows] == ['batch-2']

@@ -5,6 +5,8 @@ Rectangle {
     property real value: 0
     property bool indeterminate: false
     property bool immediate: false
+    property color fillColor: theme.state.accent
+    property color endColor: theme.state.dark ? "#99DFF8" : "#369DF5"
     property real visualValue: Math.max(0, Math.min(1, value))
     implicitHeight: 4
     radius: height / 2
@@ -22,8 +24,8 @@ Rectangle {
         height: parent.height; radius: height / 2
         gradient: Gradient {
             orientation: Gradient.Horizontal
-            GradientStop { position: 0; color: theme.state.accent }
-            GradientStop { position: 1; color: theme.state.dark ? "#99DFF8" : "#369DF5" }
+            GradientStop { position: 0; color: root.fillColor }
+            GradientStop { position: 1; color: root.endColor }
         }
         visible: !root.indeterminate
     }

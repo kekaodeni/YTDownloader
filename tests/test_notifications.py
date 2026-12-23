@@ -150,12 +150,15 @@ def test_windows_bridge_uses_hidden_process_without_window_style(monkeypatch):
     monkeypatch.setattr(winreg, 'SetValueEx', lambda *args: None)
     calls = []
     monkeypatch.setattr(subprocess, 'run', lambda args, **options:
-        (calls.append((args, options)), SimpleNamespace(returncode=0, stdout='{"in_history":true}'))[1])
+        (calls.append((args, options)), SimpleNamespace(returncode=0, stdout=b'{"in_history":true}'))[1])
     assert send_windows_toast('Title', 'Body')['in_history']
     command, options = calls[0]
     assert '-WindowStyle' not in command
     assert options['creationflags'] == subprocess.CREATE_NO_WINDOW
     assert options['stdin'] == subprocess.DEVNULL
+    assert options['stdout'] == subprocess.PIPE
+    assert options['stderr'] == subprocess.DEVNULL
+    assert not options.get('text')
 
 
 def test_windows_bridge_timeout_does_not_log_encoded_payload(monkeypatch):

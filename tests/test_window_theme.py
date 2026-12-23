@@ -1,4 +1,5 @@
 from PySide6.QtGui import QColor
+from PySide6.QtQuick import QSGRendererInterface
 
 from conftest import run_frames
 from yt_downloader.ui.quick_window import _colorref
@@ -19,13 +20,14 @@ def test_dark_sidebar_stays_opaque_over_a_light_backdrop(quick_window, qapp):
             w.root.setProperty('mica', mica)
             run_frames(qapp, 120)
             dark = w.theme.state['dark']
-            assert w.root.property('translucentSidebar') == (mica and not dark)
+            software = w.root.rendererInterface().graphicsApi() == QSGRendererInterface.GraphicsApi.Software
+            assert w.root.property('translucentSidebar') == (mica and not dark and not software)
             if dark:
                 assert w.root.color() == QColor(w.theme.state['canvas'])
-                im = w.grab()
-                dpr = w.root.devicePixelRatio()
-                sidebar = im.pixelColor(round(5*dpr), round(280*dpr))
-                canvas = im.pixelColor(round(220*dpr), round(280*dpr))
-                assert sidebar.alpha() == 255
-                assert canvas == QColor(w.theme.state['canvas'])
-                assert abs(sidebar.lightness() - canvas.lightness()) < 10
+            im = w.grab()
+            dpr = w.root.devicePixelRatio()
+            sidebar = im.pixelColor(round(5*dpr), round(280*dpr))
+            canvas = im.pixelColor(round(220*dpr), round(280*dpr))
+            assert sidebar.alpha() == 255
+            assert canvas == QColor(w.theme.state['canvas'])
+            assert abs(sidebar.lightness() - canvas.lightness()) < 10

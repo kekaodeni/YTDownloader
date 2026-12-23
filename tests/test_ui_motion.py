@@ -69,10 +69,13 @@ def test_settings_navigation_never_has_blank_frame_and_preserves_scroll(quick_wi
 def test_main_navigation_keeps_stable_instances_and_motion_policy(quick_window, qapp, reduced):
     quick_window.settings_page.setSetting('reduce_motion', reduced)
     hosts = [find_item(quick_window, f'pageHost-{n}') for n in range(4)]
+    origin = hosts[0].mapToScene(QPointF())
     for n in (1, 2, 3, 0):
         quick_window._select_page(n)
         run_frames(qapp, 60)
-        assert max(h.opacity() for h in hosts) >= .45
+        outgoing, incoming = hosts[n - 1], hosts[n]
+        assert incoming.mapToScene(QPointF()) == outgoing.mapToScene(QPointF()) == origin
+        assert incoming.opacity() + (1 - incoming.opacity()) * outgoing.opacity() >= .90
         run_frames(qapp, 240)
         assert hosts[n].opacity() == 1
         assert hosts[n] is find_item(quick_window, f'pageHost-{n}')
@@ -88,8 +91,11 @@ def test_popup_and_modal_use_short_fade_without_changing_focus_contract(quick_wi
     popup = find_item(quick_window, 'popup-defaultDownloadProfile')
     run_frames(qapp, 40)
     assert 0 < popup.property('opacity') < 1
+    assert popup.property('scale') == 1
+    origin = (popup.property('x'), popup.property('y'))
     run_frames(qapp, 180)
     assert popup.property('opacity') == 1
+    assert (popup.property('x'), popup.property('y')) == origin
     assert QMetaObject.invokeMethod(popup, 'close')
     run_frames(qapp, 200)
     session = quick_window.dialogs.info('Cookie', 'Cookie')
@@ -100,3 +106,30 @@ def test_popup_and_modal_use_short_fade_without_changing_focus_contract(quick_wi
     assert dialog.property('opacity') == 1
     session.reject()
     run_frames(qapp, 250)
+
+
+def test_history_management_uses_one_stationary_action_slot(quick_window, qapp, tmp_path):
+    from test_history_repository import _record
+    from yt_downloader.core.models import TaskStatus
+
+    w = quick_window
+    w.history_page.set_records([_record(tmp_path, 'stable', TaskStatus.COMPLETED)])
+    w._select_page(1)
+    run_frames(qapp)
+    title = find_item(w, 'historyTitle-stable')
+    button = find_item(w, 'historyRowMore-stable')
+    check = find_item(w, 'historySelect-stable')
+    position = title.mapToScene(QPointF())
+    width = title.width()
+    slot = button.mapToScene(QPointF())
+    for managing in (True, False):
+        w.history_page.manage(managing)
+        run_frames(qapp, 45)
+        assert 0 < check.opacity() < 1
+        assert abs(button.opacity() + check.opacity() - 1) < .001
+        assert check.isEnabled() == managing and button.isEnabled() != managing
+        assert check.mapToScene(QPointF()) == button.mapToScene(QPointF()) == slot
+        assert title.mapToScene(QPointF()) == position and title.width() == width
+        run_frames(qapp, 200)
+        assert check.isVisible() == managing and button.isVisible() != managing
+        assert title.mapToScene(QPointF()) == position and title.width() == width

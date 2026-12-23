@@ -26,10 +26,11 @@ Switch {
             radius: height / 2; anchors.verticalCenter: parent.verticalCenter
             Behavior on width { NumberAnimation { duration: motion.reduced ? 0 : motion.micro } }
             Behavior on height { NumberAnimation { duration: motion.reduced ? 0 : motion.micro } }
-            x: (control.checked ? 29.5 : 10.5) - width / 2
+            property real knobCenter: control.checked ? 29.5 : 10.5
+            x: knobCenter - width / 2
             color: control.checked ? theme.state.onAccent : theme.state.secondary
             Behavior on color { ColorAnimation { duration: motion.fast } }
-            Behavior on x { NumberAnimation { duration: motion.reduced ? 0 : motion.fast; easing.type: motion.easing } }
+            Behavior on knobCenter { NumberAnimation { duration: motion.reduced ? 0 : motion.fast; easing.type: motion.easing } }
         }
     }
     contentItem: UiText { text: control.text; leftPadding: control.text.length ? 54 : 0; color: control.enabled ? theme.state.text : theme.state.disabled }

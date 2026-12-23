@@ -14,21 +14,27 @@ FocusScope {
     implicitHeight: column.implicitHeight
     Keys.onUpPressed: activated((currentIndex + count - 1) % count)
     Keys.onDownPressed: activated((currentIndex + 1) % count)
-    Rectangle {
+    UiNavMarker {
+        id: marker
         objectName: root.objectName + "-selection"
-        visible: root.selectedItem !== null
         width: root.width
-        height: root.selectedItem ? root.selectedItem.height : 44
-        y: root.selectedItem ? root.selectedItem.y : 0
-        radius: 9; color: theme.state.navActive; border.width: 0
-        Behavior on y { SmoothedAnimation { duration: motion.movement; velocity: -1 } }
-        Behavior on height { SmoothedAnimation { duration: motion.movement; velocity: -1 } }
-        Rectangle {
-            anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
-            anchors.leftMargin: 7; anchors.rightMargin: 7
-            height: 1; color: Qt.alpha(theme.state.text, .07)
+        secondary: root.secondary
+        selected: !!root.selectedItem
+        // Preserve the last position when focus moves to the docked Settings
+        // entry. On return fade in at the destination, without crossing rows.
+        property Item entry
+        Binding {
+            target: marker; property: "entry"
+            when: !!root.selectedItem
+            value: root.selectedItem
+            restoreMode: Binding.RestoreNone
         }
-        Rectangle { width: 3; height: root.secondary ? 16 : 20; radius: 2; anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; color: theme.state.accent }
+        height: entry ? entry.height : 44
+        y: entry ? entry.y : 0
+        Behavior on y {
+            enabled: !motion.reduced && marker.selected && marker.opacity > .95
+            NumberAnimation { duration: motion.movement; easing.type: motion.easing }
+        }
     }
     Column {
         id: column

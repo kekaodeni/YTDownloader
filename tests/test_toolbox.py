@@ -57,9 +57,9 @@ def test_toolbox_manual_vs_auto_subtitles(qapp, tmp_path):
                             'ja': [dict(ext='vtt', url='https://example.org/ja.vtt')]}), 'https://example.org/video')
     page = ToolboxPresenter(str(tmp_path), SimpleNamespace(add=lambda _: ''))
     page.show_video(media)
-    assert [(row['code'], row['auto']) for row in page.state['toolSubtitleChoices']] == [('en', False)]
+    assert [(row['code'], row['auto']) for row in page.subtitleEntries.rows] == [('en', False)]
     page.setIncludeAuto(True)
-    assert [(row['code'], row['auto']) for row in page.state['toolSubtitleChoices']] == [('en', False), ('ja', True)]
+    assert [(row['code'], row['auto']) for row in page.subtitleEntries.rows] == [('en', False), ('ja', True)]
 
 
 def test_toolbox_has_shared_parser_and_secondary_navigation(quick_window, qapp):

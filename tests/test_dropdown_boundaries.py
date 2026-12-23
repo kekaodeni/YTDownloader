@@ -143,3 +143,22 @@ def test_scrollbar_drag_does_not_resize_or_select_option(quick_window, qapp, the
     run_frames(qapp, 200)
     assert view.property('contentY') > initial_y
     assert popup.property('opened') and combo.property('currentIndex') == index
+
+
+def test_keyboard_preview_only_draws_one_highlight_while_preserving_check(quick_window, qapp):
+    w = quick_window
+    combo, popup, _ = prepare_dropdown(w, qapp, 'themeCombo')
+    initial = combo.property('currentIndex')
+    QTest.keyClick(w.root, Qt.Key_Down if initial == 0 else Qt.Key_Up)
+    run_frames(qapp, 240)
+    preview = combo.property('highlightedIndex')
+    assert preview >= 0 and preview != initial
+    selected = find_item(w, f'themeCombo-option-{initial}')
+    hovering = find_item(w, f'themeCombo-option-{preview}')
+    assert selected.property('selectedOption') and not hovering.property('selectedOption')
+    blue = w.theme.state['selection'].lower()
+    assert hovering.property('background').property('color').name() == blue
+    assert selected.property('background').property('color').name() != blue
+    QTest.keyClick(w.root, Qt.Key_Escape)
+    run_frames(qapp)
+    assert not popup.property('visible') and combo.property('currentIndex') == initial

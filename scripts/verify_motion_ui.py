@@ -73,7 +73,14 @@ def main():
                 data['headerY'] = find(w, 'advancedOptionsToggle').mapToScene(QPointF()).y()
                 data['clipY'] = find(w, 'clipEnabled').mapToScene(QPointF()).y()
                 data['clipVisible'] = find(w, 'clipEnabled').isVisible()
-                data['actionY'] = find(w, 'downloadButton').mapToScene(QPointF()).y()
+                panel = find(w, 'videoPanel')
+                button = find(w, 'downloadButton')
+                footer = button.parentItem().parentItem()
+                data['actionY'] = button.mapToScene(QPointF()).y()
+                data['pinnedY'] = view.mapToScene(QPointF(0, view.height())).y()
+                data['panelBottom'] = panel.mapToScene(QPointF(0, panel.height())).y() - 1
+                data['footerBottom'] = footer.mapToScene(QPointF(0, footer.height())).y()
+                data['viewTop'] = view.mapToScene(QPointF()).y()
             if name.endswith('settings'):
                 hosts = [find(w, f'settingsHost-{i}') for i in range(6)]
                 data['alphas'] = [h.opacity() for h in hosts]
@@ -102,8 +109,16 @@ def main():
             writer.shutdown(wait=True)
             assert all(result.result() for result in saved_frames)
         if geometry:
-            assert not view.property('followEnd')
-            assert max(f['actionY'] for f in frames) - min(f['actionY'] for f in frames) < 1
+            # The footer travels with the inline card until it reaches the
+            # viewport edge. Verify that exact position throughout both phases.
+            for frame in frames:
+                assert abs(frame['footerBottom'] - min(frame['panelBottom'], frame['pinnedY'])) < 1, frame
+            pinned = [f['actionY'] for f in frames if f['panelBottom'] >= f['pinnedY']]
+            if pinned:
+                assert max(pinned) - min(pinned) < 1
+            if name.endswith('task-advanced'):
+                assert all(f['headerY'] >= f['viewTop'] - 1 for f in frames)
+                assert max(f['headerY'] for f in frames) - min(f['headerY'] for f in frames) < 2
             # Boundary following may move the control continuously. Measure
             # steps and timestamps, not just the different endpoints.
             for key in ('headerY', 'clipY'):

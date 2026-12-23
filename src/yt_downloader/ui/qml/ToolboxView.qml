@@ -9,10 +9,28 @@ Item {
     readonly property bool browserSelected: category === 2
     readonly property bool cover: toolbox.state.saveCover
     readonly property bool subtitles: toolbox.state.saveSubtitles
-    readonly property bool canSave: (cover || subtitles)
-        && (!cover || toolbox.state.thumbnailChoices.length > 0)
-        && (!subtitles || toolbox.state.toolSubtitleLanguages.length > 0)
-        && toolbox.state.directory.trim().length > 0
+    readonly property string promptKey: {
+        if (!toolbox.state.ready) return "toolbox.subtitle"
+        if (!cover && !subtitles) return "toolbox.choose"
+        if (cover && !toolbox.state.thumbnailChoices.length) return "thumbnail.none"
+        if (subtitles && !toolbox.state.toolSubtitleLanguages.length) {
+            if (languageList.count) return "download.subtitle_embed_select"
+            return toolbox.state.toolAutoCount ? "toolbox.enable_auto" : "download.no_subtitles"
+        }
+        if (!toolbox.state.directory.trim()) return "app.download_directory_empty"
+        return ""
+    }
+    readonly property bool canSave: toolbox.state.ready && !promptKey
+    readonly property string selectionSummary: {
+        if (promptKey) return i18n.messages[promptKey]
+        const parts = []
+        if (cover) {
+            const entry = toolbox.state.thumbnailChoices[toolbox.state.thumbnailIndex]
+            if (entry) parts.push(entry.label)
+        }
+        if (subtitles) parts.push(toolbox.state.toolSubtitleFormat.toUpperCase() + " × " + toolbox.state.toolSubtitleLanguages.length)
+        return parts.join("  ·  ")
+    }
     readonly property var modes: ["toolbox.thumbnail", "toolbox.subtitles"]
     readonly property var categories: [
         {key: "toolbox.media", icon: "image"},
@@ -20,7 +38,7 @@ Item {
     ]
     ColumnLayout {
         anchors.fill: parent; anchors.margins: root.width < 620 ? 20 : 32; spacing: 14
-        UiText { text: i18n.messages["nav.toolbox"]; role: "PageTitle" }
+        UiText { Layout.preferredHeight: 40; Layout.leftMargin: heading.inset; text: i18n.messages["nav.toolbox"]; role: "PageTitle" }
         ColumnLayout {
             id: stage
             objectName: "toolboxStage"
@@ -46,6 +64,14 @@ Item {
                         if (index === 1) toolbox.selectCategory(2)
                         else toolbox.showAssets()
                     }
+                }
+                // Keep the baseline full-width when the installation guide
+                // is hidden without moving either tab during the switch.
+                Rectangle {
+                    x: tabs.x + tabs.width
+                    width: heading.contentWidth - tabs.width
+                    anchors.bottom: parent.bottom; height: 1
+                    color: theme.state.stroke; opacity: 1 - stage.blend
                 }
                 UiHelpButton {
                     id: guideButton
@@ -90,7 +116,7 @@ Item {
                     // Leave the first field's focus ring inside the clipped viewport.
                     anchors.leftMargin: -mediaInput.focusOutset
                     anchors.topMargin: -mediaInput.focusOutset
-                    contentHeight: body.y + body.implicitHeight + 20
+                    contentHeight: paddedHeight(body.y + body.implicitHeight)
                     ColumnLayout {
                         id: body
                         width: heading.contentWidth
@@ -128,8 +154,15 @@ Item {
                                 UiText {
                                     Layout.fillWidth: true; Layout.minimumWidth: 0
                                     Layout.columnSpan: parent.columns === 2 ? 2 : 1
-                                    text: i18n.messages[toolbox.state.ready ? "toolbox.choose" : "toolbox.subtitle"]
-                                    visible: !toolbox.state.ready || parent.columns === 3
+                                    objectName: "assetSelectionHint"
+                                    text: root.selectionSummary
+                                    // Reserve the same line on compact layouts so selecting
+                                    // a language never pushes the destination or action down.
+                                    maximumLineCount: parent.columns === 3 ? 2 : 1
+                                    elide: Text.ElideRight
+                                    ToolTip.visible: hintHover.hovered && truncated
+                                    ToolTip.text: text
+                                    HoverHandler { id: hintHover }
                                     role: "Secondary"; color: theme.state.secondary; wrapMode: Text.Wrap
                                 }
                             }
@@ -162,6 +195,7 @@ Item {
                                     icon.source: toolbox.state.toolBusy ? "" : assetsBase + "icons/arrow_download_regular.svg"
                                     objectName: "toolbox-action"; appearance: "primary"
                                     text: toolbox.state.toolBusy ? i18n.messages["common.cancel"] : root.cover && root.subtitles ? i18n.messages["toolbox.save_both"] : root.cover || root.subtitles ? i18n.messages[root.modes[root.cover ? 0 : 1]] : i18n.messages["download.start"]
+                                    Accessible.description: root.selectionSummary
                                     enabled: toolbox.state.toolBusy || (!toolbox.state.busy && root.canSave)
                                     onClicked: toolbox.requestTool()
                                 }
@@ -203,15 +237,24 @@ Item {
                                         ColumnLayout {
                                             Layout.fillWidth: true; Layout.minimumWidth: 0
                                             Layout.preferredWidth: 320; spacing: 6
-                                            UiText { Layout.fillWidth: true; text: i18n.messages[toolbox.state.toolSubtitleChoices.length && !toolbox.state.toolSubtitleLanguages.length ? "download.subtitle_embed_select" : "toolbox.manual_priority"]; role: "Caption"; color: theme.state.secondary; wrapMode: Text.Wrap }
+                                            visible: languageList.count > 0 || toolbox.state.toolAutoCount > 0
+                                            UiText {
+                                                Layout.fillWidth: true
+                                                text: languageList.count && !toolbox.state.toolSubtitleLanguages.length
+                                                    ? i18n.messages["download.subtitle_embed_select"]
+                                                    : toolbox.state.toolAutoCount ? i18n.messages["toolbox.manual_priority"]
+                                                    : i18n.messages["download.subtitle_manual_status"].replace("{count}", languageList.count)
+                                                role: "Caption"; color: theme.state.secondary; wrapMode: Text.Wrap
+                                            }
                                             UiSwitch {
                                                 objectName: "toolbox-includeAuto"; Layout.fillWidth: true
-                                                text: i18n.messages["download.auto_subtitles"]; enabled: !toolbox.state.toolBusy; checked: toolbox.state.includeAuto
+                                                text: i18n.messages["download.auto_subtitles"]; enabled: !toolbox.state.toolBusy && toolbox.state.toolAutoCount > 0
+                                                checked: toolbox.state.toolAutoCount > 0 && toolbox.state.includeAuto
                                                 implicitHeight: Math.max(36, implicitContentHeight)
                                                 contentItem: UiText { text: parent.text; leftPadding: 54; wrapMode: Text.Wrap; color: parent.enabled ? theme.state.text : theme.state.disabled }
                                                 onToggled: toolbox.setIncludeAuto(checked)
                                             }
-                                            UiCombo { objectName: "toolbox-subtitleFormat"; Layout.fillWidth: true; model: ["SRT", "VTT", "ASS"]; accessibleName: i18n.messages["download.subtitle_format"]; currentIndex: ["srt", "vtt", "ass"].indexOf(toolbox.state.toolSubtitleFormat); enabled: !toolbox.state.toolBusy; onActivated: toolbox.setToolSubtitleFormat(["srt", "vtt", "ass"][currentIndex]) }
+                                            UiCombo { objectName: "toolbox-subtitleFormat"; Layout.fillWidth: true; model: ["SRT", "VTT", "ASS"]; accessibleName: i18n.messages["download.subtitle_format"]; currentIndex: ["srt", "vtt", "ass"].indexOf(toolbox.state.toolSubtitleFormat); enabled: !toolbox.state.toolBusy && languageList.count > 0; onActivated: toolbox.setToolSubtitleFormat(["srt", "vtt", "ass"][currentIndex]) }
                                         }
                                         ColumnLayout {
                                             Layout.fillWidth: true; Layout.minimumWidth: 0
@@ -237,7 +280,14 @@ Item {
                                                     onClicked: toolbox.selectToolSubtitle(item.code, !item.selected)
                                                 }
                                             }
-                                            UiText { Layout.fillWidth: true; visible: toolbox.state.toolSubtitleChoices.length === 0; text: i18n.messages["download.no_subtitles"]; role: "Caption"; color: theme.state.secondary; wrapMode: Text.Wrap }
+                                            UiText {
+                                                objectName: "toolbox-subtitleAvailability"
+                                                Layout.fillWidth: true; visible: languageList.count === 0
+                                                text: toolbox.state.toolAutoCount
+                                                    ? i18n.messages["download.subtitle_auto_status"].replace("{count}", toolbox.state.toolAutoCount)
+                                                    : i18n.messages["download.no_subtitles"]
+                                                role: "Caption"; color: theme.state.secondary; wrapMode: Text.Wrap
+                                            }
                                         }
                                     }
                                 }

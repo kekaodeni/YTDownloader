@@ -158,6 +158,12 @@ def main():
         wait(250)
         scroll = find(w, 'settingsScroll')
         bar = bar_for(scroll)
+        # Exercise an actual overflowing page at this scale. Compact user
+        # settings can fit without a scrollbar in an 800 px tall window.
+        assert bar.isVisible() == (scroll.property('contentHeight') > scroll.height())
+        w.root.resize(1200, 580)
+        wait(250)
+        assert bar.isVisible() and scroll.property('contentHeight') > scroll.height()
         QTest.mouseMove(w.root, QPointF(0, 0).toPoint())
         wait(1100)
         assert bar.property('thumbWidth') == 4
@@ -170,6 +176,8 @@ def main():
         assert abs(bar.property('thumbWidth') - 6) < .01, (theme, bar.property('hovered'), bar.property('thumbWidth'), bar.isVisible(), bar.mapToScene(QPointF(6, bar.height()/2)))
         assert find(w, 'settingsCategory-1').width() == content_width
         snap(theme+'-scrollbar-hover')
+        w.root.resize(1200, 800)
+        wait(220)
         w.settings_page.newProfile()
         wait(240)
         assert bar_for(find(w, 'profileEditorBody')).width() == 12

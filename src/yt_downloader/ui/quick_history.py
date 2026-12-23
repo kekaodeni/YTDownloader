@@ -1,4 +1,6 @@
 """History selection and record-only commands backed by the existing records."""
+from unicodedata import normalize
+
 from PySide6.QtCore import QObject, Property, QUrl, Qt, Signal, Slot
 
 from yt_downloader.core.formatting import format_bytes
@@ -20,11 +22,17 @@ class HistoryPresenter(ViewState):
 
     def __init__(self, dialogs, parent=None, translator=None):
         super().__init__(parent, managing=False, selectedId='', selectedIndex=-1,
+                         query='', filtered=False, totalCount=0,
                          fileExists=False, canDelete=False, checkedCount=0, selectableCount=0,
                          selectAllState=Qt.CheckState.Unchecked.value, managementText='')
         self.dialogs = dialogs
         self._translator = translator
         self.records = []
+        self._by_id = {}
+        self._search_text = {}
+        self._visible = {}
+        self._rows_by_id = {}
+        self._updating_model = False
         self._checked = set()
         self._model = RowModel(self)
         self._images = None
@@ -42,7 +50,7 @@ class HistoryPresenter(ViewState):
 
     @Slot(str)
     def requestThumbnail(self, task_id):
-        record = next((r for r in self.records if r.task_id == task_id), None)
+        record = self._by_id.get(task_id)
         if self._images and record and record.status is TaskStatus.COMPLETED and record.media_mode != 'audio_only':
             self._images.request(task_id, record.file_path)
 
@@ -55,7 +63,7 @@ class HistoryPresenter(ViewState):
 
     def _thumbnail_ready(self, task_id, key, source):
         from yt_downloader.ui.quick_history_images import media_key
-        record = next((r for r in self.records if r.task_id == task_id), None)
+        record = self._by_id.get(task_id)
         if not record or record.status is not TaskStatus.COMPLETED:
             return
         try:
@@ -65,10 +73,10 @@ class HistoryPresenter(ViewState):
         except OSError:
             return
         self._thumbnail_sources[task_id] = source
-        for row in self._model.rows:
-            if row['id'] == task_id:
-                self._model.put(dict(row, thumbnail=source))
-                break
+        row = dict(self._rows_by_id[task_id], thumbnail=source)
+        self._rows_by_id[task_id] = row
+        if task_id in self._visible:
+            self._model.update_at(self._visible[task_id], row)
 
     def close(self):
         if self._images:
@@ -76,11 +84,17 @@ class HistoryPresenter(ViewState):
 
     def set_records(self, records):
         self.records = records
-        valid = {r.task_id for r in records}
+        self._by_id = {r.task_id: r for r in records}
+        # Search only local display information. Never index request parameters.
+        self._search_text = {
+            r.task_id: normalize('NFKC', ' '.join((r.title, r.file_path.name, r.source_site,
+                                                    r.playlist_title, r.quality_label, r.created_at[:10]))).casefold()
+            for r in records
+        }
+        valid = self._by_id.keys()
         self._thumbnail_sources = {k: v for k, v in self._thumbnail_sources.items() if k in valid}
         self._checked.intersection_update(r.task_id for r in records if r.status in TERMINAL)
         self._refresh()
-        self.select(self._state['selectedId'])
 
     def refresh_localized(self, *_):
         self._refresh()
@@ -88,49 +102,107 @@ class HistoryPresenter(ViewState):
             self._set_management_result(*self._management_result)
 
     def _refresh(self):
-        selectable_count = sum(r.status in TERMINAL for r in self.records)
+        self._rows_by_id = {
+            r.task_id: dict(id=r.task_id, title=r.title,
+                            subtitle=f'{r.quality_label}  ·  {format_bytes(r.file_size)}',
+                            statusKey=TASK_STATUS_MESSAGE_IDS[r.status], statusCode=r.status.value, date=r.created_at,
+                            thumbnail=self._thumbnail_sources.get(r.task_id) or (
+                                QUrl.fromLocalFile(str(r.thumbnail_path)).toString()
+                                if r.thumbnail_path and r.thumbnail_path.is_file() else ''),
+                            checked=r.task_id in self._checked, deletable=r.status in TERMINAL)
+            for r in self.records
+        }
+        self._show_matches(self._state['query'] if self.records else '')
+
+    @Slot(str)
+    def setQuery(self, query):
+        if query == self._state['query']:
+            return
+        self._show_matches(query, typing=True)
+
+    def _show_matches(self, query, *, typing=False):
+        # The cached rows avoid file-system probes on each keystroke.
+        terms = normalize('NFKC', query).casefold().split()
+        ids = [key for key, text in self._search_text.items()
+               if not terms or all(term in text for term in terms)]
+        selected = self._state['selectedId']
+        self._visible = {key: i for i, key in enumerate(ids)}
+        self._checked.intersection_update(self._visible)
+        rows = []
+        for key in ids:
+            row = self._rows_by_id[key]
+            if row['checked'] != (key in self._checked):
+                row = self._rows_by_id[key] = dict(row, checked=key in self._checked)
+            rows.append(row)
+        self._updating_model = True
+        try:
+            self._model.replace(rows)
+        finally:
+            self._updating_model = False
+        if typing and selected in self._visible:
+            # Keep the last known availability. Recheck on selection or open,
+            # so a network share cannot delay every character of a query.
+            self.update(selectedIndex=self._visible[selected])
+        else:
+            self.select(selected)
+        self.update(query=query, filtered=bool(terms), totalCount=len(self.records))
+        self._update_count(sum(row['deletable'] for row in rows))
+
+    def _refresh_selection(self):
+        # Checking a row does not change its metadata. Avoid rebuilding the
+        # list (and re-checking every thumbnail on disk) on each click.
+        first = last = None
+        for index, row in enumerate(self._model.rows):
+            checked = row['id'] in self._checked
+            if checked != row['checked']:
+                self._rows_by_id[row['id']] = self._model.rows[index] = dict(row, checked=checked)
+                if first is None:
+                    first = index
+                last = index
+        if first is not None:
+            model = self._model
+            model.dataChanged.emit(model.index(first), model.index(last), [model.ItemRole])
+        self._update_count(self._state['selectableCount'])
+
+    def _update_count(self, selectable_count):
         checked_count = len(self._checked)
         select_all_state = (
             Qt.CheckState.Unchecked.value if checked_count == 0 else
             Qt.CheckState.Checked.value if checked_count == selectable_count else
             Qt.CheckState.PartiallyChecked.value
         )
-        self._model.replace([dict(id=r.task_id, title=r.title,
-                                 subtitle=f'{r.quality_label}  ·  {format_bytes(r.file_size)}',
-                                 statusKey=TASK_STATUS_MESSAGE_IDS[r.status], statusCode=r.status.value, date=r.created_at,
-                                 thumbnail=self._thumbnail_sources.get(r.task_id) or (QUrl.fromLocalFile(str(r.thumbnail_path)).toString() if r.thumbnail_path and r.thumbnail_path.is_file() else ''),
-                                 checked=r.task_id in self._checked, deletable=r.status in TERMINAL)
-                             for r in self.records])
         self.update(checkedCount=checked_count, selectableCount=selectable_count,
                     selectAllState=select_all_state,
                     managementText=(self._translator.text('history.selected_count', {'count': checked_count})
                                     if self._translator else f'已选择 {checked_count} 项'))
 
     def selected_record(self):
-        return next((r for r in self.records if r.task_id == self._state['selectedId']), None)
+        return self._by_id.get(self._state['selectedId'])
 
     @Slot(str)
     def select(self, task_id):
-        record = next((r for r in self.records if r.task_id == task_id), None)
+        if self._updating_model:
+            return
+        record = self._by_id.get(task_id) if task_id in self._visible else None
         self.update(selectedId=record.task_id if record else '',
-                    selectedIndex=self.records.index(record) if record else -1,
+                    selectedIndex=self._visible.get(task_id, -1),
                     fileExists=bool(record and record.file_path.is_file()),
                     canDelete=bool(record and record.status in TERMINAL))
 
     @Slot(str)
     def prepareContext(self, task_id):
         """Focus the context target and align management selection with it."""
-        record = next((r for r in self.records if r.task_id == task_id), None)
-        if not record:
+        record = self._by_id.get(task_id)
+        if not record or task_id not in self._visible:
             return
         if self._state['managing']:
             if record.status in TERMINAL:
                 if task_id not in self._checked:
                     self._checked = {task_id}
-                    self._refresh()
+                    self._refresh_selection()
             else:
                 self._checked.clear()
-                self._refresh()
+                self._refresh_selection()
         self.select(task_id)
 
     @Slot(bool)
@@ -138,23 +210,26 @@ class HistoryPresenter(ViewState):
         if not enabled:
             self._checked.clear()
         self.update(managing=enabled)
-        self._refresh()
+        self._refresh_selection()
 
     @Slot(str)
     def toggle(self, task_id):
-        if not self._state['managing'] or not any(r.task_id == task_id and r.status in TERMINAL for r in self.records):
+        if not self._state['managing'] or task_id not in self._visible or self._by_id[task_id].status not in TERMINAL:
             return
         if task_id in self._checked:
             self._checked.remove(task_id)
         else:
             self._checked.add(task_id)
-        self._refresh()
+        row = dict(self._rows_by_id[task_id], checked=task_id in self._checked)
+        self._rows_by_id[task_id] = row
+        self._model.update_at(self._visible[task_id], row)
+        self._update_count(self._state['selectableCount'])
 
     @Slot(bool)
     def selectAll(self, checked):
         if self._state['managing']:
-            self._checked = {r.task_id for r in self.records if r.status in TERMINAL} if checked else set()
-            self._refresh()
+            self._checked = {r['id'] for r in self._model.rows if r['deletable']} if checked else set()
+            self._refresh_selection()
 
     @Slot(str)
     def action(self, action):
@@ -187,7 +262,7 @@ class HistoryPresenter(ViewState):
 
     @Slot()
     def deleteChecked(self):
-        ids = tuple(r.task_id for r in self.records if r.task_id in self._checked)
+        ids = tuple(row['id'] for row in self._model.rows if row['checked'] and row['deletable'])
         if ids:
             title = (self._translator.text('history.delete_selected_dialog_title')
                      if self._translator else '删除所选历史记录')
@@ -199,6 +274,8 @@ class HistoryPresenter(ViewState):
 
     @Slot()
     def clearTerminal(self):
+        if self._state['filtered']:
+            return
         self.dialogs.confirm('清空历史记录', '确定清空所有可删除的历史记录吗？\n活动与排队记录会保留，已经下载的视频文件不会删除。',
                              '删除', lambda accepted: self.clear_terminal_requested.emit() if accepted else None, removal=True)
 

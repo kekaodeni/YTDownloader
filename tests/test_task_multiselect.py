@@ -1,6 +1,7 @@
 from dataclasses import replace
 
 from PySide6.QtCore import QPointF
+from PySide6.QtGui import QAccessible
 
 from conftest import click_item, find_item, run_frames
 from test_download_service import _request
@@ -54,6 +55,30 @@ def test_retry_and_new_completions_are_not_removed(quick_window, tmp_path):
     assert page.state['selectedTaskIds'] == ['cancelled']
     page.removeSelectedTasks()
     assert set(page.cards) == {'late', 'paused', 'retry'}
+
+
+def test_long_cookie_labels_keep_both_action_columns_aligned(quick_window, qapp):
+    w = quick_window
+    w.i18n.setLanguage('ru-RU')
+    for prefix, page in [('', 0), ('toolbox-', 2)]:
+        w._select_page(page)
+        for width in (500, 1200):
+            w.root.resize(width, 720)
+            run_frames(qapp)
+            parse, manage, toggle = [find_item(w, prefix + name) for name in
+                                     ('parseButton', 'cookieManagementButton', 'useCookieSwitch')]
+            assert parse.size() == manage.size()
+            left = manage.mapToScene(QPointF()).x()
+            assert abs(parse.mapToScene(QPointF()).x() - left) <= 1
+            assert toggle.mapToScene(QPointF()).x() + toggle.width() < left
+            assert left + manage.width() <= width
+            # Font metrics vary by renderer. Use the full label whenever it fits.
+            full = w.i18n.text('download.use_cookie')
+            assert QAccessible.queryAccessibleInterface(toggle).text(QAccessible.Text.Name) == full
+            assert toggle.property('text') in (full, 'Cookie')
+            assert toggle.implicitWidth() <= toggle.width() + 1
+            if width == 1200:
+                assert toggle.property('text') == full
 
 
 def test_login_notice_and_action_alignment(quick_window, qapp):
@@ -246,6 +271,11 @@ def test_actions_follow_url_and_task_list(quick_window, qapp, tmp_path):
         for action in (result, manage):
             assert action.isVisible() and action.isEnabled()
             assert action.property("appearance") == "quiet"
+        if width == 500:
+            available = field.width() - field.property("leftPadding") - field.property("rightPadding")
+            assert available >= 90
+            assert field.property("abbreviatedText") == "example.org/watch"
+            assert field.property("text") == "https://example.org/watch"
         assert right(field) - field.property("rightPadding") <= left(clear)
         assert right(clear) < left(result) < right(result) < right(field)
         assert abs(right(manage) - right(parse)) < 1

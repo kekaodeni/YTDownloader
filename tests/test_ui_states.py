@@ -464,3 +464,31 @@ def test_accessibility_value_updates_reach_the_presenter(quick_window,qapp,tmp_p
     assert page.state['directory']=='D:/Accessible'
     page.show_video(_request(tmp_path).video)
     assert page.state['directory']=='D:/NewDefault'
+
+
+def test_long_addresses_and_directories_keep_their_full_editable_values(quick_window, qapp):
+    w = quick_window
+    w.root.resize(500, 560)
+    address = 'https://example.org/' + 'series/' * 14 + 'episode-01'
+    w.download_page.set_url(address)
+    run_frames(qapp)
+    for name, value, page in [('urlInput', address, 0),
+                              ('defaultDirectory', 'D:/' + 'long-folder/' * 14 + 'Videos', 3)]:
+        w._select_page(page)
+        if page == 3:
+            w.settings_page.selectCategory(1)
+        run_frames(qapp)
+        field = find_item(w, name)
+        if page == 3:
+            field.setProperty('text', value)
+        find_item(w, f'nav-{page}').forceActiveFocus()
+        run_frames(qapp, 90)
+        assert field.property('abbreviated') and field.property('text') == value
+        field.forceActiveFocus()
+        field.selectAll()
+        assert not field.property('abbreviated')
+        assert field.property('selectedText') == value
+        field.setProperty('text', 'short')
+        find_item(w, f'nav-{page}').forceActiveFocus()
+        run_frames(qapp, 90)
+        assert not field.property('abbreviated')

@@ -20,7 +20,7 @@ Button {
     Accessible.name: label
     Accessible.description: expanded ? i18n.messages["download.advanced_expanded"] : i18n.messages["download.advanced_collapsed"]
     background: Rectangle {
-        radius: 5
+        radius: 7
         color: !control.enabled ? theme.state.subtle
              : control.down ? theme.state.stroke
              : control.hovered ? theme.state.subtle

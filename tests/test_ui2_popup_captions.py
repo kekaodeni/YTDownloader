@@ -111,7 +111,7 @@ def test_youtube_auto_languages_exclude_translation_copies_and_keep_formats(qapp
     tool = ToolboxPresenter(str(tmp_path), SimpleNamespace(add=lambda _: ''))
     tool.show_video(media)
     tool.setIncludeAuto(True)
-    assert {r['code'] for r in tool.state['toolSubtitleChoices']} == set(languages)
+    assert {r['code'] for r in tool.subtitleEntries.rows} == set(languages)
 
 
 def test_counts_ignore_formats_and_non_youtube_captions_stay_intact(qapp, tmp_path):

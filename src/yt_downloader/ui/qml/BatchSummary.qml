@@ -3,13 +3,25 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
 // A result presentation, never a batch downloader or parent task.
-Rectangle {
+UiCard {
     id: root
     required property var item
     implicitHeight: content.implicitHeight + 32
-    color: theme.state.surface
-    radius: 10
-    border.color: theme.state.stroke
+    required property TaskMenu actions
+    readonly property alias menuButton: toggle
+    readonly property bool choosing: download.state.taskSelecting
+    readonly property bool chosen: choosing && download.state.selectedTaskIds.includes(item.id)
+    color: chosen ? Qt.tint(theme.state.surface, Qt.alpha(theme.state.accent, .045)) : theme.state.surface
+    Behavior on color { ColorAnimation { duration: motion.fast } }
+    border.color: chosen ? Qt.alpha(theme.state.accent, .42)
+                  : hover.hovered ? Qt.alpha(theme.state.accent, .33) : theme.state.stroke
+    Behavior on border.color { ColorAnimation { duration: motion.fast } }
+    HoverHandler { id: hover }
+    TapHandler {
+        acceptedButtons: Qt.RightButton
+        onTapped: function(point, button) { root.actions.present(root, point.position) }
+    }
+    Keys.onMenuPressed: actions.present(root, null)
     objectName: item.id
     ColumnLayout {
         id: content
@@ -33,6 +45,9 @@ Rectangle {
                 }
             }
             Flow {
+                opacity: root.choosing ? 0 : 1
+                enabled: !root.choosing
+                Behavior on opacity { NumberAnimation { duration: motion.fast } }
                 Layout.fillWidth: parent.columns === 1
                 Layout.preferredWidth: parent.columns === 1 ? 0 : toggle.implicitWidth + folder.implicitWidth + remove.implicitWidth + 2 * spacing
                 Layout.alignment: Qt.AlignRight
@@ -68,7 +83,7 @@ Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: root.item.expanded ? rows.implicitHeight : 0
             clip: true
-            enabled: root.item.expanded
+            enabled: root.item.expanded && !root.choosing
             opacity: root.item.expanded ? 1 : 0
             Behavior on Layout.preferredHeight { NumberAnimation { duration: motion.geometry; easing.type: motion.easing } }
             Behavior on opacity { NumberAnimation { duration: motion.standard; easing.type: motion.easing } }
@@ -100,5 +115,24 @@ Rectangle {
                 }
             }
         }
+    }
+    CheckBox {
+        id: pick
+        objectName: "batchSelect-" + root.item.id
+        enabled: root.choosing; checked: root.chosen
+        x: root.width - width - 16; y: 16
+        width: 36; height: 32; padding: 0; leftPadding: 8
+        opacity: enabled ? 1 : 0; visible: enabled || opacity > 0
+        Behavior on opacity { NumberAnimation { duration: motion.fast } }
+        indicator: UiCheckIndicator { control: pick }
+        contentItem: Item {}
+        Accessible.name: i18n.messages["action.select_item"].replace("{title}", i18n.messages["notification.batch_complete"])
+        onClicked: download.toggleTask(root.item.id)
+    }
+    MouseArea {
+        anchors.fill: parent
+        visible: root.choosing
+        cursorShape: Qt.PointingHandCursor
+        onClicked: download.toggleTask(root.item.id)
     }
 }

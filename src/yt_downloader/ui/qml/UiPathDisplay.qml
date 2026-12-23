@@ -50,7 +50,15 @@ Rectangle {
         enabled: visible && strip.canOpen
         appearance: "quiet"
         text: strip.openLabel
-        width: visible ? implicitWidth : 0
+        // Keep the path readable at small widths and with long translations.
+        TextMetrics { id: openText; font: openAction.font; text: openAction.text }
+        readonly property bool compact: strip.width < 270 + openText.advanceWidth
+        display: compact ? AbstractButton.IconOnly : AbstractButton.TextOnly
+        icon.source: compact && visible ? assetsBase + "icons/open_regular.svg" : ""
+        icon.width: 17; icon.height: 17
+        hint: compact ? text : ""
+        Accessible.name: text
+        width: !visible ? 0 : compact ? 34 : implicitWidth
         height: 34; leftPadding: 8; rightPadding: 8
         palette.buttonText: enabled ? theme.state.accent : theme.state.disabled
         onClicked: strip.openRequested()

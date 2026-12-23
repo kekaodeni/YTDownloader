@@ -6,6 +6,7 @@ Item {
     id: root
     objectName: "downloadPage"
     readonly property int taskCount: download.taskCount
+    TaskMenu { id: taskMenu }
     component HeadingAction: UiButton {
         id: action
         required property real actionSpace
@@ -78,12 +79,11 @@ Item {
                 opacity: download.state.ready && !download.state.panelOpen ? 1 : 0
                 onClicked: download.setPanelOpen(true)
             }
-            Rectangle {
+            UiCard {
                 objectName: "taskSelectionBar"
                 anchors.fill: parent
                 enabled: commandBar.selecting
                 opacity: commandBar.selectionAlpha; visible: opacity > 0
-                color: theme.state.surface; radius: 10; border.color: theme.state.stroke
                 RowLayout {
                     anchors.fill: parent; anchors.margins: parent.width < 520 ? 10 : 16; spacing: 12
                     CheckBox {
@@ -152,7 +152,7 @@ Item {
             }
             // Reserve only the disappearing height so the list cannot clamp
             // the offset halfway through an empty-queue collapse.
-            footer: Item { width: tasks.width; height: viewport.boundaryReserve + viewport.collapseExtent }
+            footer: Item { width: tasks.width; height: viewport.boundaryReserve + (tasks.count ? 0 : viewport.collapseExtent) }
             header: Item {
                 width: tasks.width - 20
                 height: panel.height + heading.height + 8 + 10 * panel.reveal
@@ -217,26 +217,23 @@ Item {
                 // Let ListView position variable-height rows immediately, even
                 // when a status change resizes a card during its entrance.
                 ListView.onAdd: entrance.restart()
+                ListView.onRemove: if (taskMenu.owner === cardLoader.item) taskMenu.close()
+                ListView.onPooled: if (taskMenu.owner === cardLoader.item) taskMenu.close()
                 ListView.onReused: { entrance.stop(); opacity = 1; entranceOffset = 0 }
                 ParallelAnimation {
                     id: entrance
                     NumberAnimation { target: taskDelegate; property: "opacity"; from: 0; to: 1; duration: motion.standard; easing.type: motion.easing }
                     NumberAnimation { target: taskDelegate; property: "entranceOffset"; from: motion.categoryOffset; to: 0; duration: motion.movement; easing.type: motion.easing }
                 }
-                Component { id: taskComponent; TaskCard { item: taskDelegate.item; width: taskDelegate.width } }
-                Component { id: summaryComponent; BatchSummary { item: taskDelegate.item; width: taskDelegate.width } }
+                Component { id: taskComponent; TaskCard { actions: taskMenu; item: taskDelegate.item; width: taskDelegate.width } }
+                Component { id: summaryComponent; BatchSummary { actions: taskMenu; item: taskDelegate.item; width: taskDelegate.width } }
             }
-            Column {
-                anchors.centerIn: parent; width: Math.min(340, parent.width - 32); spacing: 14
-                opacity: !download.state.panelOpen && tasks.count === 0 && parent.height > implicitHeight + 80 ? 1 : 0
-                visible: opacity > 0
-                Behavior on opacity { NumberAnimation { duration: motion.fast } }
-                Rectangle {
-                    anchors.horizontalCenter: parent.horizontalCenter; width: 56; height: 56; radius: 16; color: theme.state.selection
-                    ToolButton { anchors.centerIn: parent; icon.source: assetsBase + "icons/arrow_download_regular.svg"; icon.width: 26; icon.height: 26; icon.color: theme.state.accent; background: null; enabled: false; Accessible.ignored: true }
-                }
-                UiText { width: parent.width; text: i18n.messages["download.empty.title"]; role: "SectionTitle"; horizontalAlignment: Text.AlignHCenter }
-                UiText { width: parent.width; text: i18n.messages["download.empty.body"]; role: "Secondary"; color: theme.state.secondary; wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter }
+            UiEmptyState {
+                objectName: "downloadEmpty"
+                shown: !download.state.panelOpen && tasks.count === 0
+                glyph: "arrow_download"
+                title: i18n.messages["download.empty.title"]
+                detail: i18n.messages["download.empty.body"]
             }
         }
     }

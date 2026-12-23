@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import logging
+import os
 import sys
 from pathlib import Path
 
+import PySide6
 from PySide6.QtCore import QCoreApplication, QEvent, QObject, Property, Qt, QTimer, QUrl, Signal, Slot
-from PySide6.QtGui import QColor, QDesktopServices, QGuiApplication, QIcon, QWheelEvent
+from PySide6.QtGui import QColor, QDesktopServices, QGuiApplication, QIcon, QPainter, QWheelEvent
 from PySide6.QtQml import QQmlApplicationEngine, QQmlComponent, QJSValue
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtQuick import QQuickWindow
@@ -30,6 +32,13 @@ PROJECT_URL = 'https://github.com/kekaodeni/YTDownloader'
 def _colorref(color: str) -> int:
     rgb = QColor(color)
     return rgb.red() | (rgb.green() << 8) | (rgb.blue() << 16)
+
+
+# Source launches on Windows can use a restricted DLL search path. Keep the
+# installed Qt directory registered for plugins loaded lazily by the QML engine.
+# Frozen launches register their bundled libraries in __main__.
+if sys.platform == 'win32' and not getattr(sys, 'frozen', False):
+    _qt_dll_directory = os.add_dll_directory(str(Path(PySide6.__file__).resolve().parent))
 
 
 class QuickCatalog(QObject):
@@ -136,6 +145,7 @@ class MainWindow(ViewState):
         context.setContextProperty('motion', self.motion)
         self.engine.load(QUrl.fromLocalFile(str(Path(__file__).parent / 'qml' / 'Main.qml')))
         if not self.engine.rootObjects():
+            self.settings_page.close_tools()
             raise RuntimeError('无法加载界面：' + '\n'.join(self.qml_warnings))
         self.root = self.engine.rootObjects()[0]
         self.theme.theme_changed.connect(self._set_backdrop)
@@ -285,7 +295,7 @@ class MainWindow(ViewState):
             attribute(20, dark)  # DWMWA_USE_IMMERSIVE_DARK_MODE
             mica = False
             if build >= 22621:
-                use_mica = not dark and not high_contrast
+                use_mica = not dark and not high_contrast and self.root.format().alphaBufferSize() > 0
                 margins = (ct.c_int * 4)(*([-1 if use_mica else 0] * 4))
                 backdrop = attribute(38, 2 if use_mica else 1)  # MAINWINDOW / NONE
                 extended = dwm.DwmExtendFrameIntoClientArea(hwnd, ct.byref(margins)) == 0
@@ -315,7 +325,15 @@ class MainWindow(ViewState):
         self.root.close()
 
     def grab(self):
-        return self.root.grabWindow()
+        """Capture the application without exposing the desktop behind Mica."""
+        image = self.root.grabWindow()
+        # grabWindow omits the system backdrop. Composite the same fallback
+        # canvas we use without Mica so dark image viewers do not bleed through.
+        if not image.isNull() and image.hasAlphaChannel() and self.root.property('translucentSidebar'):
+            with QPainter(image) as painter:
+                painter.setCompositionMode(QPainter.CompositionMode_DestinationOver)
+                painter.fillRect(image.rect(), QColor(self.theme.state['canvas']))
+        return image
 
     def isVisible(self):
         return self.root.isVisible()

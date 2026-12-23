@@ -114,15 +114,20 @@ QtObject {
         offset = item.mapToItem(view.contentItem, 0, 0).y - view.originY - anchorY
         const maximum = Math.max(0, oldContentHeight - viewportHeight)
         bottomDistance = Math.max(0, maximum - (oldContentY - view.originY))
-        // Empty lists have no task below the disclosure to anchor to. Preserve
-        // the clicked control, reserving shrinkage only for this transaction.
-        bottomAnchored = !removingLast && view.count > 0 && maximum > 0 && bottomDistance <= 6
+        // A short queue can hit the end while the disclosure is still in
+        // view. Following the growing bottom then scrolls the clicked button
+        // out of reach. Preserve its screen position on expansion. Keep the
+        // bottom for offscreen mutations and when shrinking back to the end.
+        const expandingInView = shrinkingHeight === 0 && anchorY >= 0 && anchorY + item.height <= viewportHeight
+        bottomAnchored = !removingLast && !expandingInView && view.count > 0
+                         && maximum > 0 && bottomDistance <= 6
         if (removingLast) boundaryReserve = Math.max(0, shrinkingHeight)
-        // In an empty list, shrink the offset together with the content.
-        // Do not wait a second transition before moving the viewport.
+        // If collapse would strand the viewport past the new end, spread
+        // just that unavoidable distance over the animation, even in a queue
+        // with a few tasks. A late clamp otherwise looks like a second jump.
         collapseStart = offset
         collapseEnd = Math.max(0, maximum - shrinkingHeight)
-        collapseExtent = !removingLast && view.count === 0 && offset > collapseEnd ? shrinkingHeight : 0
+        collapseExtent = !removingLast && !bottomAnchored && offset > collapseEnd ? shrinkingHeight : 0
         schedule()
     }
 

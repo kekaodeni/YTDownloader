@@ -48,13 +48,20 @@ class RowModel(QAbstractListModel):
             return dict(self.rows[index.row()])
         return None
 
+    def update_at(self, index, row):
+        """Publish a replacement for a row whose position is already known."""
+        previous = self.rows[index]
+        if previous['id'] != row['id']:
+            raise ValueError('Updating a row cannot change its identity')
+        if previous != row:
+            self.rows[index] = row
+            self.dataChanged.emit(self.index(index), self.index(index), [self.ItemRole])
+
     def put(self, row):
         key = row['id']
         for index, old in enumerate(self.rows):
             if old['id'] == key:
-                if old != row:
-                    self.rows[index] = row
-                    self.dataChanged.emit(self.index(index), self.index(index), [self.ItemRole])
+                self.update_at(index, row)
                 return index, old
         index = len(self.rows)
         self.beginInsertRows(QModelIndex(), index, index)
@@ -80,13 +87,50 @@ class RowModel(QAbstractListModel):
                 self.countChanged.emit()
                 return
 
+    def remove_many(self, keys):
+        """Remove contiguous runs back to front without resetting surviving delegates."""
+        stop = len(self.rows)
+        changed = False
+        while stop:
+            if self.rows[stop - 1]['id'] not in keys:
+                stop -= 1
+                continue
+            start = stop - 1
+            while start and self.rows[start - 1]['id'] in keys:
+                start -= 1
+            self.beginRemoveRows(QModelIndex(), start, stop - 1)
+            del self.rows[start:stop]
+            self.endRemoveRows()
+            changed = True
+            stop = start
+        if changed:
+            self.countChanged.emit()
+
     def replace(self, rows):
         # Keep delegate identity and selection on refresh; no reset for progress.
         valid = {row['id'] for row in rows}
-        for old in tuple(self.rows):
-            if old['id'] not in valid:
-                self.remove(old['id'])
-        for position, row in enumerate(rows):
-            self.put(row)
-            current = next(i for i, value in enumerate(self.rows) if value['id'] == row['id'])
-            self.move(current, position)
+        removed = {row['id'] for row in self.rows} - valid
+        if removed:
+            self.remove_many(removed)
+        # Insert new runs in place. Initial loads, prepends and ordinary
+        # refreshes stay linear without invalidating persistent selection.
+        existing = {row['id'] for row in self.rows}
+        position = 0
+        while position < len(rows):
+            row = rows[position]
+            if row['id'] not in existing:
+                end = position + 1
+                while end < len(rows) and rows[end]['id'] not in existing:
+                    end += 1
+                self.beginInsertRows(QModelIndex(), position, end - 1)
+                self.rows[position:position] = rows[position:end]
+                self.endInsertRows()
+                self.countChanged.emit()
+                position = end
+                continue
+            if self.rows[position]['id'] != row['id']:
+                current = next(i for i in range(position + 1, len(self.rows))
+                               if self.rows[i]['id'] == row['id'])
+                self.move(current, position)
+            self.update_at(position, row)
+            position += 1

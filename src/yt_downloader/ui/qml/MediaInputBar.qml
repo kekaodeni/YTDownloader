@@ -13,9 +13,17 @@ ColumnLayout {
     readonly property bool locked: controller.state.toolBusy === true
     Layout.fillWidth: true; Layout.minimumWidth: 0
     spacing: 9
+    Shortcut {
+        sequence: "Ctrl+L"
+        enabled: urlField.visible && urlField.enabled && dialogs.model.count === 0
+                 && (root.itemPrefix ? shell.state.page === 2 && toolbox.state.category !== 2 : shell.state.page === 0)
+        onActivated: { urlField.forceActiveFocus(); urlField.selectAll() }
+    }
     readonly property int actionHeight: 46
+    readonly property bool showParseIcon: root.width > 570
     readonly property real actionWidth: Math.min(200, Math.ceil(Math.max(
-        120, stopWidth.advanceWidth + 28, parseWidth.advanceWidth + 32, reparseWidth.advanceWidth + 56, manageCookie.implicitWidth + 2)))
+        120, stopWidth.advanceWidth + 28, parseWidth.advanceWidth + 32,
+        reparseWidth.advanceWidth + (showParseIcon ? 56 : 30), manageCookie.implicitWidth + 2)))
     TextMetrics { id: stopWidth; text: i18n.messages["download.stop_parsing"]; font: parseAction.font }
     TextMetrics { id: reparseWidth; text: i18n.messages["download.reparse"]; font: parseAction.font }
         GridLayout {
@@ -24,8 +32,14 @@ ColumnLayout {
             UiField {
                 id: urlField; parsing: controller.state.busy; objectName: root.itemPrefix + "urlInput"
                 Layout.fillWidth: true; Layout.minimumWidth: 0; implicitHeight: root.actionHeight
-                leftPadding: 42
+                // In a compact window, reserve space for the website and video ID
+                // before spending it on a decorative glyph or a common prefix.
+                readonly property bool compactUrl: width < 255
+                leftPadding: compactUrl ? 12 : 42
+                elideWhenInactive: true
+                abbreviatedText: compactUrl ? text.replace(/^https:\/\/(www\.)?/i, "") : text
                 ToolButton {
+                    visible: !urlField.compactUrl
                     width: 32; height: 32; x: 6; anchors.verticalCenter: parent.verticalCenter
                     enabled: false; Accessible.ignored: true; padding: 0
                     icon.source: assetsBase + "icons/link_regular.svg"; icon.width: 19; icon.height: 19
@@ -44,7 +58,16 @@ ColumnLayout {
                     anchors.leftMargin: 6; anchors.rightMargin: 6; anchors.bottomMargin: 1
                     delayed: true; busy: controller.state.busy
                 }
-                rightPadding: (clearUrl.visible ? 40 : 12) + resultSlot.width
+                rightPadding: (clearUrl.visible ? 40 : linkShortcut.visible ? 68 : 12) + resultSlot.width
+                UiText {
+                    id: linkShortcut
+                    visible: !urlField.activeFocus && !urlField.text.length && !root.locked
+                             && urlField.width > placeholderMetrics.advanceWidth + 126
+                    anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter
+                    text: "Ctrl+L"; role: "Caption"; color: theme.state.muted
+                    Accessible.ignored: true
+                    TextMetrics { id: placeholderMetrics; font: urlField.font; text: urlField.placeholderText }
+                }
                 Item {
                     id: resultSlot
                     anchors.right: parent.right; anchors.rightMargin: 4
@@ -56,7 +79,18 @@ ColumnLayout {
                         width: 1; height: 20; color: theme.state.stroke
                     }
                 }
-                UiButton { id: clearUrl; objectName: root.itemPrefix + "clearUrl"; width: 32; height: 32; leftPadding: 4; rightPadding: 4; anchors.right: resultSlot.left; anchors.rightMargin: 2; anchors.verticalCenter: parent.verticalCenter; visible: urlField.text.length > 0; text: "×"; hint: i18n.messages["download.link_clear"]; appearance: "quiet"; onClicked: controller.setField("url", "") }
+                UiButton {
+                    id: clearUrl
+                    objectName: root.itemPrefix + "clearUrl"
+                    width: 32; height: 32; padding: 0; leftPadding: 0; rightPadding: 0
+                    anchors.right: resultSlot.left; anchors.rightMargin: 2; anchors.verticalCenter: parent.verticalCenter
+                    visible: urlField.text.length > 0
+                    icon.source: assetsBase + "icons/dismiss_regular.svg"
+                    icon.width: 16; icon.height: 16
+                    hint: i18n.messages["download.link_clear"]
+                    appearance: "quiet"
+                    onClicked: { controller.setField("url", ""); urlField.forceActiveFocus() }
+                }
             }
             UiButton {
                 id: parseAction
@@ -64,7 +98,7 @@ ColumnLayout {
                 objectName: root.itemPrefix + "parseButton"
                 Layout.preferredWidth: root.actionWidth; Layout.minimumWidth: root.actionWidth
                 TextMetrics { id: parseWidth; text: i18n.messages["download.cancel_parse"]; font: parseAction.font }
-                icon.source: !controller.state.busy && root.width > 570 ? assetsBase + "icons/parse_regular.svg" : ""
+                icon.source: !controller.state.busy && root.showParseIcon ? assetsBase + "icons/parse_regular.svg" : ""
                 icon.width: 16; icon.height: 16
                 text: !controller.state.busy && controller.state.cookieAuthInvalid ? i18n.messages["download.reparse"] : controller.state.parseText
                 appearance: controller.state.busy || controller.state.panelOpen ? "normal" : "primary"; implicitHeight: root.actionHeight
@@ -139,8 +173,18 @@ ColumnLayout {
                 Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                 spacing: 8
                 UiSwitch {
+                    id: cookieToggle
                     objectName: root.itemPrefix + "useCookieSwitch"
-                    text: i18n.messages["download.use_cookie"]
+                    // Reserve the switch track and gap before choosing the label.
+                    // A long translation must not push the action column out of bounds.
+                    TextMetrics { id: toggleLabel; text: i18n.messages["download.use_cookie"]; font: cookieToggle.font }
+                    font.family: theme.fontFamily("Body", toggleLabel.text)
+                    readonly property bool compactLabel: toggleLabel.advanceWidth + 68 + root.actionWidth > root.width
+                    text: compactLabel ? "Cookie" : toggleLabel.text
+                    Accessible.name: toggleLabel.text
+                    ToolTip.visible: compactLabel && hovered
+                    ToolTip.delay: 700
+                    ToolTip.text: toggleLabel.text
                     enabled: !controller.state.busy && !root.locked
                     checked: controller.state.cookieEnabled
                     onToggled: controller.setCookieEnabled(checked)

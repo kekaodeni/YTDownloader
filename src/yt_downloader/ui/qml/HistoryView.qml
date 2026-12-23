@@ -4,10 +4,15 @@ import QtQuick.Layouts
 Item {
     id: root
     objectName: "historyPage"
+    property real manageProgress: history.state.managing ? 1 : 0
+    Behavior on manageProgress {
+        NumberAnimation { duration: motion.fast; easing.type: motion.easing }
+    }
     ColumnLayout {
         anchors.fill: parent; anchors.margins: root.width < 620 ? 20 : 32; spacing: 18
         RowLayout {
-            objectName: "historyHeader"; Layout.fillWidth: true; Layout.rightMargin: 20; spacing: 12
+            id: header; objectName: "historyHeader"
+            Layout.fillWidth: true; Layout.preferredHeight: 40; Layout.rightMargin: 20; spacing: 12
             UiText {
                 text: i18n.messages["history.title"]; role: "PageTitle"
                 Layout.minimumWidth: 0; elide: Text.ElideRight
@@ -18,20 +23,74 @@ Item {
                 UiText { id: total; anchors.centerIn: parent; role: "Secondary"; color: theme.state.accent; text: history.model.count }
             }
             Item { Layout.fillWidth: true }
+            UiField {
+                id: search
+                objectName: "historySearch"
+                visible: history.state.totalCount > 0
+                Layout.preferredWidth: Math.min(314, header.width * .53)
+                Layout.minimumWidth: 0
+                implicitHeight: 38
+                placeholderText: i18n.messages["history.search"]
+                Accessible.name: placeholderText
+                Accessible.description: i18n.messages["history.search_help"]
+                leftPadding: 36
+                rightPadding: clearQuery.visible ? 36 : keyHint.visible ? 66 : 12
+                text: history.state.query
+                onTextEdited: history.setQuery(text)
+                onAccepted: if (history.model.count) {
+                    history.select(history.model.get(0).id)
+                    list.forceActiveFocus()
+                }
+                Keys.onEscapePressed: {
+                    if (text.length) history.setQuery("")
+                    else list.forceActiveFocus()
+                }
+                UiGlyph {
+                    name: "parse"; size: 16; x: 11; anchors.verticalCenter: parent.verticalCenter
+                    tint: search.activeFocus ? theme.state.accent : theme.state.muted
+                }
+                UiText {
+                    id: keyHint
+                    text: "Ctrl+F"; role: "Caption"; color: theme.state.muted
+                    anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
+                    visible: !search.activeFocus && !search.text.length && search.width > 250
+                    Accessible.ignored: true
+                }
+                UiButton {
+                    id: clearQuery; objectName: "historyClearSearch"
+                    visible: search.text.length > 0
+                    appearance: "quiet"; hint: i18n.messages["history.clear_search"]
+                    icon.source: assetsBase + "icons/dismiss_regular.svg"
+                    width: 30; height: 30; padding: 0; leftPadding: 0; rightPadding: 0
+                    icon.width: 15; icon.height: 15
+                    anchors.right: parent.right; anchors.rightMargin: 4; anchors.verticalCenter: parent.verticalCenter
+                    onClicked: { history.setQuery(""); search.forceActiveFocus() }
+                }
+                Shortcut {
+                    sequences: [StandardKey.Find]
+                    enabled: shell.state.page === 1 && search.visible && dialogs.model.count === 0 && !contextMenu.visible
+                    onActivated: { search.forceActiveFocus(); search.selectAll() }
+                }
+            }
         }
         Flow {
             id: historyActions
             Layout.fillWidth: true; Layout.rightMargin: 20; spacing: 8
             visible: !history.state.managing && history.model.count > 0
-            UiButton {
+            opacity: 1 - root.manageProgress
+            component HistoryTool: UiButton {
+                display: historyActions.width < 480 ? AbstractButton.IconOnly : AbstractButton.TextBesideIcon
+                hint: display === AbstractButton.IconOnly ? text : ""
+            }
+            HistoryTool {
                 id: openButton; objectName: "historyItemOpen"; action: openAction
                 icon.source: assetsBase + "icons/open_regular.svg"; icon.width: 17; icon.height: 17
             }
-            UiButton {
+            HistoryTool {
                 id: folderButton; objectName: "historyItemFolder"; action: folderAction
                 icon.source: assetsBase + "icons/folder_regular.svg"; icon.width: 17; icon.height: 17
             }
-            UiButton {
+            HistoryTool {
                 id: more; objectName: "historyMore"; text: i18n.messages["common.more"]
                 icon.source: assetsBase + "icons/more_regular.svg"
                 enabled: history.state.selectedId.length > 0
@@ -54,6 +113,7 @@ Item {
             Layout.fillWidth: true
             spacing: 10
             visible: history.state.managing
+            opacity: root.manageProgress
             RowLayout {
                 id: selectionGroup
                 objectName: "historySelectionGroup"
@@ -131,16 +191,35 @@ Item {
                 }
             }
             Item {
-                width: Math.max(0, managementToolbar.width - selectionGroup.implicitWidth - actionGroup.implicitWidth - managementToolbar.spacing * 2)
+                width: Math.max(0, managementToolbar.width - selectionGroup.implicitWidth - actionGroup.width - managementToolbar.spacing * 2)
                 height: 1
             }
-            RowLayout {
+            Flow {
                 id: actionGroup
                 objectName: "historyActionGroup"
-                width: implicitWidth; height: 38; spacing: 10
-                UiDeleteButton { objectName: "historyDeleteSelected"; text: i18n.messages["history.delete_selected"]; enabled: history.state.checkedCount > 0; onClicked: history.deleteChecked() }
-                UiDeleteButton { objectName: "historyClear"; enabled: history.state.selectableCount > 0; text: i18n.messages["history.clear"]; onClicked: history.clearTerminal() }
-                UiButton { objectName: "historyManageToggle"; text: i18n.messages["common.done"]; appearance: "primary"; onClicked: history.manage(false) }
+                width: Math.min(managementToolbar.width, remove.width + done.width + spacing + (clear.visible ? clear.width + spacing : 0))
+                spacing: 10
+                // Keep the labels of the two destructive actions distinct.
+                // Only omit duplicate glyphs when the translation needs room.
+                readonly property bool compact: managementToolbar.width < 450
+                TextMetrics { id: deleteLabel; font: remove.font; text: remove.text }
+                TextMetrics { id: clearLabel; font: clear.font; text: clear.text }
+                readonly property bool iconsFit: deleteLabel.advanceWidth + clearLabel.advanceWidth
+                    + done.width + 2 * (remove.icon.width + remove.spacing + remove.leftPadding + remove.rightPadding + spacing + 2)
+                    <= managementToolbar.width
+                component HistoryDelete: UiDeleteButton {
+                    leftPadding: actionGroup.compact ? 8 : 14
+                    rightPadding: leftPadding
+                    display: actionGroup.iconsFit ? AbstractButton.TextBesideIcon : AbstractButton.TextOnly
+                }
+                HistoryDelete { id: remove; objectName: "historyDeleteSelected"; text: i18n.messages["history.delete_selected"]; enabled: history.state.checkedCount > 0; onClicked: history.deleteChecked() }
+                HistoryDelete { id: clear; objectName: "historyClear"; visible: !history.state.filtered; enabled: history.state.selectableCount > 0; text: i18n.messages["history.clear"]; onClicked: history.clearTerminal() }
+                UiButton {
+                    id: done; objectName: "historyManageToggle"
+                    text: i18n.messages["common.done"]; appearance: "primary"
+                    leftPadding: actionGroup.compact ? 8 : 14; rightPadding: leftPadding
+                    onClicked: history.manage(false)
+                }
             }
         }
         ListView {
@@ -153,6 +232,11 @@ Item {
             function syncSelectedIndex() {
                 const selectedIndex = history.state.selectedIndex
                 if (currentIndex !== selectedIndex) currentIndex = selectedIndex
+            }
+            property string currentQuery: history.state.query
+            onCurrentQueryChanged: {
+                wheel.stop()
+                positionViewAtBeginning()
             }
             Component.onCompleted: syncSelectedIndex()
             Connections {
@@ -175,14 +259,14 @@ Item {
                     history.deleteChecked(); event.accepted = true
                 }
             }
-            delegate: Rectangle {
+            delegate: UiCard {
                 id: historyRow
                 required property var item
                 objectName: "history-" + item.id
-                Component.onCompleted: history.requestThumbnail(item.id)
-                onItemChanged: history.requestThumbnail(item.id)
+                readonly property string sourceId: item.id
+                onSourceIdChanged: if (sourceId) history.requestThumbnail(sourceId)
                 ListView.onReused: history.requestThumbnail(item.id)
-                width: list.width - 20; height: row.implicitHeight + 28; radius: 10
+                width: list.width - 20; height: row.implicitHeight + 28
                 property bool rowSelected: history.state.managing ? item.checked : item.id === history.state.selectedId
                 property int rowCursorShape: hover.cursorShape
                 // Interpolate opaque theme colors; transparent black darkens
@@ -192,6 +276,7 @@ Item {
                 // Selection persists while menus/dialogs own keyboard focus.
                 border.width: 1
                 border.color: rowSelected ? Qt.tint(theme.state.stroke, Qt.alpha(theme.state.accent, .55)) : theme.state.stroke
+                Behavior on border.color { ColorAnimation { duration: motion.micro } }
                 Accessible.role: Accessible.ListItem
                 Accessible.name: item.title + "，" + i18n.messages[item.statusKey]
                 HoverHandler {
@@ -217,39 +302,6 @@ Item {
                     }
                 }
                 RowLayout { id: row; anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; anchors.margins: 14; spacing: root.width < 620 ? 10 : 16
-                    CheckBox {
-                        id: selectCheck
-                        objectName: "historySelect-" + item.id
-                        visible: history.state.managing
-                        enabled: item.deletable
-                        checked: item.checked
-                        implicitWidth: 24; implicitHeight: 24
-                        Layout.preferredWidth: 24; Layout.preferredHeight: 24
-                        Layout.alignment: Qt.AlignVCenter
-                        padding: 0
-                        Accessible.name: i18n.messages["action.select_item"].replace("{title}", item.title)
-                        onClicked: history.toggle(item.id)
-                        indicator: Rectangle {
-                            objectName: "historyCheckboxIndicator-" + item.id
-                            x: (selectCheck.width - width) / 2
-                            y: (selectCheck.height - height) / 2
-                            width: 18; height: 18; radius: 5
-                            color: !selectCheck.enabled ? theme.state.subtle : selectCheck.checked ? theme.state.accent : selectCheck.hovered ? theme.state.subtle : theme.state.surface
-                            Behavior on color { ColorAnimation { duration: motion.micro } }
-                            border.width: selectCheck.visualFocus ? 2 : 1
-                            border.color: selectCheck.visualFocus ? theme.state.accent : selectCheck.checked ? theme.state.accent : theme.state.stroke
-                            Text {
-                                anchors.centerIn: parent
-                                text: "✓"
-                                opacity: selectCheck.checked ? 1 : 0
-                                Behavior on opacity { NumberAnimation { duration: motion.fast } }
-                                color: theme.state.onAccent
-                                font.pixelSize: 12
-                                font.weight: Font.Bold
-                            }
-                        }
-                        contentItem: Item { }
-                    }
                     Item {
                         Layout.preferredWidth: root.width < 620 ? 72 : 112
                         Layout.preferredHeight: root.width < 620 ? 64 : 76
@@ -282,28 +334,52 @@ Item {
                             text: i18n.messages[item.statusKey]; role: "Caption"; color: parent.tone
                         }
                     }
-                    UiButton {
-                        objectName: "historyRowMore-" + item.id
-                        visible: !history.state.managing
+                    // Share a single trailing slot with the row actions, just
+                    // like TaskCard. Switching modes never rewraps a title.
+                    Item {
                         implicitWidth: 34; implicitHeight: 34
-                        leftPadding: 5; rightPadding: 5; appearance: "quiet"
-                        icon.source: assetsBase + "icons/more_regular.svg"
-                        Accessible.name: i18n.messages["common.more"] + " " + item.title
-                        onClicked: {
-                            history.prepareContext(item.id)
-                            contextMenu.openAtButton(this, true, 4)
+                        CheckBox {
+                            id: selectCheck
+                            objectName: "historySelect-" + item.id
+                            anchors.fill: parent
+                            visible: history.state.managing || opacity > 0
+                            enabled: history.state.managing && item.deletable
+                            opacity: root.manageProgress
+                            checked: item.checked
+                            padding: 0; leftPadding: 8
+                            Accessible.name: i18n.messages["action.select_item"].replace("{title}", item.title)
+                            onClicked: history.toggle(item.id)
+                            indicator: UiCheckIndicator {
+                                control: selectCheck
+                                objectName: "historyCheckboxIndicator-" + item.id
+                                implicitWidth: 18; implicitHeight: 18
+                            }
+                            contentItem: Item { }
+                        }
+                        UiButton {
+                            objectName: "historyRowMore-" + item.id
+                            anchors.fill: parent
+                            enabled: !history.state.managing
+                            visible: enabled || opacity > 0
+                            opacity: 1 - root.manageProgress
+                            implicitWidth: 34; implicitHeight: 34
+                            leftPadding: 5; rightPadding: 5; appearance: "quiet"
+                            icon.source: assetsBase + "icons/more_regular.svg"
+                            Accessible.name: i18n.messages["common.more"] + " " + item.title
+                            onClicked: {
+                                history.prepareContext(item.id)
+                                contextMenu.openAtButton(this, true, 4)
+                            }
                         }
                     }
                 }
             }
-            Column { anchors.centerIn: parent; width: parent.width; spacing: 12; visible: history.model.count === 0
-                Rectangle {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: 56; height: 56; radius: 16; color: theme.state.selection
-                    UiGlyph { anchors.centerIn: parent; name: "history"; size: 26; tint: theme.state.accent }
-                }
-                UiText { width: parent.width; text: i18n.messages["history.empty.title"]; role: "SectionTitle"; horizontalAlignment: Text.AlignHCenter }
-                UiText { width: parent.width; text: i18n.messages["history.empty.body"]; role: "Secondary"; color: theme.state.secondary; wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter }
+            UiEmptyState {
+                objectName: "historyEmpty"
+                shown: !history.model.count
+                glyph: history.state.filtered ? "parse" : "history"
+                title: i18n.messages[history.state.filtered ? "history.no_matches" : "history.empty.title"]
+                detail: i18n.messages[history.state.filtered ? "history.search_help" : "history.empty.body"]
             }
         }
     }
@@ -331,6 +407,12 @@ Item {
     UiMenu {
         id: contextMenu; objectName: "historyMenu"
         lightweight: true
+        // A refresh can remove the target or change a group selection while
+        // the menu is open. Never execute a command on the replacement row.
+        readonly property string targetId: history.state.selectedId
+        readonly property int selectedCount: history.state.checkedCount
+        onTargetIdChanged: if (visible) close()
+        onSelectedCountChanged: if (visible) close()
         implicitWidth: {
             let w = 224
             for (let i = 0; i < count; i++) {

@@ -65,6 +65,10 @@ def test_independent_cards_and_action_pairs(quick_window, qapp, tmp_path, width,
         return item.mapToScene(QPointF())
 
     first, second = (find_item(w, 'task-' + key) for key in ('done', 'live'))
+    assert '/' not in find_item(w, 'taskBytes-done').property('text')
+    done_color = find_item(w, 'taskProgress-done').property('fillColor')
+    active_color = find_item(w, 'taskProgress-live').property('fillColor')
+    assert done_color != active_color
     # The second task leads only while active. Cancelling restores creation order.
     assert pos(second).y() + second.height() < pos(first).y()
     for left, right in (('Open-done', 'Folder-done'), ('Pause-live', 'Cancel-live')):
@@ -89,6 +93,8 @@ def test_independent_cards_and_action_pairs(quick_window, qapp, tmp_path, width,
     assert events == ['live']
     page.fail_task('live', TaskStatus.CANCELLED)
     run_frames(qapp)
+    stopped_color = find_item(w, 'taskProgress-live').property('fillColor')
+    assert stopped_color not in (active_color, done_color)
     assert pos(first).y() + first.height() < pos(second).y()
     assert page.tasks.count == 2
     page.remove_task('done')

@@ -58,15 +58,16 @@ class QuickTheme(ViewState):
         dark = self.mode == 'dark' or (self.mode == 'system' and self._hints.colorScheme() is Qt.ColorScheme.Dark)
         self.resolved_mode = 'dark' if dark else 'light'
         colors = dict(
-            dark=dark, canvas='#1C1E22' if dark else '#F6F8FC',
-            sidebar='#191D25' if dark else '#E8EFF9', surface='#26292F' if dark else '#FFFFFF',
-            elevated='#30343C' if dark else '#FFFFFF', subtle='#353A44' if dark else '#EBF0F7',
-            text='#F3F5FA' if dark else '#172238', secondary='#C0C9D7' if dark else '#4C5D73',
-            muted='#ABB6C6' if dark else '#596B83', disabled='#9199A9' if dark else '#748196',
-            stroke='#3A3F48' if dark else '#E0E6EF', controlStroke='#525A67' if dark else '#D4DBE6',
-            accent='#7CC6FF' if dark else '#0766CA', accentHover='#9DD6FF' if dark else '#095AB4',
-            onAccent='#072844' if dark else '#FFFFFF', selection='#223F60' if dark else '#E1EEFF',
-            navActive='#343D4D' if dark else '#FAFCFF', navEnd='#1B1C21' if dark else '#EFF1F7',
+            dark=dark, canvas='#191C22' if dark else '#F5F7FB',
+            sidebar='#161A21' if dark else '#E9EFF8', surface='#232730' if dark else '#FFFFFF',
+            elevated='#2B303B' if dark else '#FFFFFF', subtle='#303643' if dark else '#EEF3F9',
+            text='#F3F6FC' if dark else '#16233A', secondary='#BBC7D9' if dark else '#4A5D77',
+            muted='#A0AFC5' if dark else '#576C87', disabled='#909EB3' if dark else '#748196',
+            stroke='#383E4A' if dark else '#DEE5EF', controlStroke='#505A6B' if dark else '#CFD9E7',
+            accent='#82C6FF' if dark else '#095FCA', accentHover='#A5D7FF' if dark else '#084FAE',
+            accentPressed='#65ADEA' if dark else '#07448F', navHover='#262E3B' if dark else '#F3F7FD',
+            onAccent='#072844' if dark else '#FFFFFF', selection='#243F60' if dark else '#E5F0FF',
+            navActive='#2B3749' if dark else '#FFFFFF', navEnd='#191C22' if dark else '#EFF3F9',
             danger='#FF9EA4' if dark else '#B4233B', success='#74DDB1' if dark else '#12734D')
         # Native file pickers and Qt accessibility use the same broad palette.
         palette = QPalette()

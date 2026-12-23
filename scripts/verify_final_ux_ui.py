@@ -1,13 +1,10 @@
 """Render and inspect the real Qt Quick settings and viewport at a requested DPI."""
 from pathlib import Path
-from dataclasses import replace
-import argparse,json,os,sys
+import argparse,json,sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from PySide6.QtCore import QPointF,QTimer
 from PySide6.QtWidgets import QApplication
-from yt_downloader.core.models import DownloadRequest
-from yt_downloader.services.settings_service import SettingsService
-from yt_downloader.services.cookie_service import CookieProfileStore
+from yt_downloader.core.models import AppSettings, CookieProfile, DownloadRequest
 from yt_downloader.ui.quick_window import MainWindow
 from scripts.verify_i18n_features_ui import find,wait,reveal
 from scripts.verify_quick_ui import sample_video
@@ -20,9 +17,10 @@ def descendants(item):
 def main():
  parser=argparse.ArgumentParser();parser.add_argument('--output',required=True,type=Path);parser.add_argument('--expected-dpr',type=float,required=True);args=parser.parse_args();args.output.mkdir(parents=True,exist_ok=True)
  app=QApplication([]);app.setQuitOnLastWindowClosed(False)
- data=Path(os.environ['LOCALAPPDATA'])/'YTDownloader';settings=SettingsService(data/'settings.json',default_download_directory=args.output).load()
- w=MainWindow(replace(settings,language='zh-CN',auto_check_updates=False),ytdlp_version=__import__('yt_dlp.version',fromlist=['__version__']).__version__,ffmpeg_description='');w.root.resize(1200,950);w.show();w.root.raise_();w.root.requestActivate();wait(500)
- w.cookies.set_profiles(CookieProfileStore(data/'cookie-profiles.json').load())
+ # Do not depend on the user's settings, profile names or file system.
+ settings=AppSettings(download_directory=str(args.output),language='zh-CN',auto_check_updates=False)
+ w=MainWindow(settings,ytdlp_version='fixture',ffmpeg_description='');w.root.resize(1200,950);w.show();w.root.raise_();w.root.requestActivate();wait(500)
+ w.cookies.set_profiles((CookieProfile('sample', '浏览器配置', 'browser', browser='firefox', domain_hint='example.org'),))
  # Acknowledge the real autosave signal in memory; do not write user settings.
  w.settings_page.save_requested.connect(w.settings_page.mark_saved)
  assert abs(w.root.devicePixelRatio()-args.expected_dpr)<.02, w.root.devicePixelRatio()
@@ -53,7 +51,7 @@ def main():
   w.settings_page.setSetting('language','zh-CN');w.root.resize(1200,950)
   w._select_page(0);page=w.download_page;media=sample_video();page.show_video(media)
   # More rows provide a genuine middle viewport after collapsing advanced options.
-  for i in range(3):page.add_task(DownloadRequest('anchor-'+str(i),media,media.formats[0],args.output,'viewport'))
+  for i in range(7):page.add_task(DownloadRequest('anchor-'+str(i),media,media.formats[0],args.output,'viewport'))
   wait(400)
   # Complete the normal page-entry fade before measuring layout mutations.
   # grabWindow also drives frames when a desktop window is occluded.
@@ -72,6 +70,11 @@ def main():
      elif position=='middle':reveal(w,item.objectName(),100)
      else:view.setProperty('contentY',origin+maximum)
      wait(80);maximum=max(0,view.property('contentHeight')-view.height());gap=maximum-(view.property('contentY')-view.property('originY'));bottom=maximum>0 and gap<=6;anchor=item.mapToScene(QPointF(0,0)).y();observations=[]
+     if position == 'middle': assert not bottom, (field, gap)
+     # Keep an on-screen disclosure at the click location during expansion,
+     # even when the last task was just inside the viewport before expansion.
+     top = view.mapToScene(QPointF()).y()
+     expanding_visible = enabled and top <= anchor and anchor + item.height() <= top + view.height()
      def frame():
       assert not w.grab().isNull();m=max(0,view.property('contentHeight')-view.height());observations.append((m-(view.property('contentY')-view.property('originY')),item.mapToScene(QPointF(0,0)).y(),find(w,'videoPanel').opacity()))
      timer=QTimer();timer.timeout.connect(frame);timer.start(5)
@@ -81,9 +84,9 @@ def main():
      if field=='advancedExpanded':assert QMetaObject.invokeMethod(item,'clicked')
      else:assert QMetaObject.invokeMethod(item,'changed',Q_ARG(bool,enabled))
      assert page.state[field]==enabled
-     wait(180);timer.stop()
+     wait(300);timer.stop()
      assert observations
-     if bottom:assert all(abs(a-gap)<2 for a,b,c in observations),(theme,field,position,enabled,observations)
+     if bottom and not expanding_visible:assert all(abs(a-gap)<2 for a,b,c in observations),(theme,field,position,enabled,observations)
      else:assert all(abs(b-anchor)<2 for a,b,c in observations),(theme,field,position,enabled,observations)
      assert all(c==1 for a,b,c in observations),(theme,field,position,enabled,observations)
      cases.append([theme,field,position,enabled,len(observations)])

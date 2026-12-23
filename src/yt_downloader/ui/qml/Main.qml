@@ -14,7 +14,8 @@ ApplicationWindow {
     font.pointSize: theme.fontSize("Body")
     font.weight: theme.fontWeight("Body")
     property bool mica: false
-    readonly property bool translucentSidebar: mica && !theme.state.dark
+    // A software surface composites against black when no alpha plane exists.
+    readonly property bool translucentSidebar: mica && !theme.state.dark && nav.GraphicsInfo.api !== GraphicsInfo.Software
     color: translucentSidebar ? "transparent" : theme.state.canvas
     palette.window: theme.state.canvas
     palette.base: theme.state.surface
@@ -56,6 +57,11 @@ ApplicationWindow {
                 currentIndex: shell.state.page
                 model: [{key:"nav.download", icon:"arrow_download", filled:true}, {key:"nav.history", icon:"history", filled:true}, {key:"nav.toolbox", icon:"folder", filled:true}]
                 onActivated: function(index) { shell._select_page(index) }
+            }
+            UiNavMarker {
+                objectName: "settingsSelection"
+                anchors.fill: settingsButton
+                selected: settingsButton.selected
             }
             UiNavItem {
                 id: settingsButton

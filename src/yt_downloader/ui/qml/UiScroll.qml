@@ -6,6 +6,11 @@ Flickable {
     property alias wheelController: wheel
     clip: true
     contentWidth: width
+    // Leave breathing room after a scrollable page. Padding alone should
+    // never turn a page that already fits into a scrolling surface.
+    function paddedHeight(extent: real): real {
+        return extent + (extent > height ? 20 : 0)
+    }
     readonly property int contentInsetRight: scrollbar.width + scrollbar.edgeInset + 4
     boundsBehavior: Flickable.StopAtBounds
     flickableDirection: Flickable.VerticalFlick

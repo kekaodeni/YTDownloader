@@ -170,3 +170,32 @@ def test_navigation_only_repeats_a_hidden_or_truncated_name(quick_window, qapp):
     long_item.setProperty('text', long_label)
     run_frames(qapp)
     assert long_item.property('hint') == long_label
+
+
+def test_settings_tabs_use_available_padding_and_follow_card_edges(quick_window, qapp):
+    w = quick_window
+    w.settings_page.setSetting("reduce_motion", True)
+    w.openCookieSettings()
+    nav = find_item(w, "settingsNavigation")
+    tabs = [find_item(w, f"settingsNav-{i}") for i in range(6)]
+    card = find_item(w, "cookieProfiles")
+    feedback = find_item(w, "saveFeedback")
+    for width in (1550, 1000, 500):
+        w.root.resize(width, 800)
+        w.settings_page.selectCategory(2)
+        run_frames(qapp, 220)
+        assert nav.mapToScene(QPointF()).x() == pytest.approx(card.mapToScene(QPointF()).x(), abs=1)
+        assert nav.width() == pytest.approx(card.width(), abs=1)
+        assert feedback.mapToScene(QPointF(feedback.width(), 0)).x() == pytest.approx(
+            card.mapToScene(QPointF(card.width(), 0)).x(), abs=1)
+        assert nav.property("compact") == (width == 500)
+        if width == 500:
+            continue
+        initial = [tab.x() for tab in tabs]
+        for index in range(6):
+            w.settings_page.selectCategory(index)
+            run_frames(qapp, 60)
+            assert [tab.x() for tab in tabs] == initial
+            assert tabs[-1].x() + tabs[-1].width() <= nav.width()
+            assert not any(tab.property("hint") for tab in tabs)
+    assert not w.qml_warnings

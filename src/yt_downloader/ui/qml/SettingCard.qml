@@ -1,15 +1,12 @@
 import QtQuick
 import QtQuick.Layouts
 
-Rectangle {
+UiCard {
     id: card
     default property alias contents: content.data
     property string title: ""
     property int verticalPadding: 16
     property alias spacing: content.spacing
-    color: theme.state.surface
-    radius: 9
-    border.color: theme.state.stroke
     property bool expanded: true
     property real reveal: expanded ? 1 : 0
     visible: expanded || reveal > 0

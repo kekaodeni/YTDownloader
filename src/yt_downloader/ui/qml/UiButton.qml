@@ -27,16 +27,18 @@ Button {
     scale: down ? motion.pressedScale : 1
     Behavior on scale { NumberAnimation { duration: control.down ? motion.press : motion.release; easing.type: motion.easing } }
     background: Rectangle {
-        radius: 5
+        radius: 7
         readonly property bool quiet: control.appearance === "quiet" || control.appearance === "nav"
         // Keep RGB opaque; animate coverage separately to avoid a black midpoint.
         opacity: quiet && control.enabled && !control.selected && !control.down && !control.hovered && !control.visualFocus ? 0 : 1
         Behavior on opacity { NumberAnimation { duration: motion.micro } }
         color: !control.enabled ? theme.state.subtle
              : control.appearance === "destructive" ? Qt.tint(theme.state.elevated, Qt.alpha(theme.state.danger, control.down ? .21 : control.hovered ? .15 : .09))
-             : control.appearance === "primary" ? (control.hovered ? theme.state.accentHover : theme.state.accent) : control.selected ? theme.state.selection : control.down ? theme.state.stroke : control.hovered ? theme.state.subtle : quiet ? theme.state.subtle : theme.state.surface
+             : control.appearance === "primary" ? (control.down ? theme.state.accentPressed : control.hovered ? theme.state.accentHover : theme.state.accent) : control.selected ? theme.state.selection : control.down ? theme.state.stroke : control.hovered ? theme.state.subtle : quiet ? theme.state.subtle : theme.state.surface
         border.width: control.visualFocus ? 2 : control.appearance === "normal" || control.appearance === "danger" ? 1 : 0
-        border.color: control.visualFocus ? theme.state.accent : theme.state.controlStroke
+        border.color: control.visualFocus ? theme.state.accent
+                    : control.enabled && control.hovered ? Qt.tint(theme.state.controlStroke, Qt.alpha(theme.state.accent, .32))
+                    : theme.state.controlStroke
         Rectangle {
             visible: !parent.quiet && control.enabled && control.appearance !== "destructive"
             anchors.bottom: parent.bottom; anchors.horizontalCenter: parent.horizontalCenter

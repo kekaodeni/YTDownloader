@@ -45,10 +45,9 @@ Item {
             if (delta) panel.wheelController.move(delta, true)
         }
     }
-    Rectangle {
+    UiCard {
         objectName: "videoPanel"
         width: parent.width; height: panel.naturalHeight
-        radius: 10; color: theme.state.surface; border.color: theme.state.stroke
         ColumnLayout {
             id: videoPanel
             x: panel.inset; y: panel.inset; width: parent.width - panel.inset * 2
@@ -477,7 +476,7 @@ Item {
         height: footerContent.implicitHeight + 22
         y: Math.max(0, Math.min(panel.naturalHeight - height - 1,
             panel.view.height + panel.view.contentY - panel.view.originY - height))
-        color: theme.state.surface; radius: 10
+        color: theme.state.surface; radius: 11
         MouseArea { anchors.fill: parent }
         Rectangle { anchors.top: parent.top; width: parent.width; height: 1; color: theme.state.stroke }
         GridLayout {
