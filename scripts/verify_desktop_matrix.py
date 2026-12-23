@@ -64,6 +64,16 @@ def main():
                     or y + item.height() > w.root.height() + 1 or item.width() <= 0):
                 issues.append([name, key, x, y, item.width(), item.height()])
                 write = True
+        if 'historyManageButton' in ids or 'historyDeleteSelected' in ids:
+            managing = 'historyDeleteSelected' in ids
+            bar = find('historyManagementToolbar' if managing else 'historyActions')
+            right = find('historyActionGroup' if managing else 'historyManageButton')
+            if abs(right.x() + right.width() - bar.width()) > 1 or right.y() + right.height() > bar.height() + 1:
+                issues.append([name, 'misaligned history commands', right.x(), right.width(), bar.width()])
+                write = True
+            if managing and abs(find('historyManageToggle').y() - find('historyDeleteSelected').y()) > 1:
+                issues.append([name, 'orphaned done button'])
+                write = True
         for prefix in ('', 'toolbox-'):
             if prefix + 'parseButton' not in ids:
                 continue
@@ -120,11 +130,11 @@ def main():
                 check(key + '-queue', 'reopenResult', 'parseButton', write=args.quick)
                 w._select_page(1)
                 check(key + '-history', 'historyHeader', 'historyList', 'historySearch',
-                      'historyManageButton', 'historyRowMore-h-0', write=args.quick)
+                      'historyManageButton', 'historyMore', 'historyRowMore-h-0', write=args.quick)
                 w.history_page.manage(True)
                 w.history_page.selectAll(True)
                 check(key + '-selection', 'historySelectAll', 'historyDeleteSelected',
-                      'historyManageToggle', 'historySelect-h-0', write=args.quick)
+                      'historyClear', 'historyManageToggle', 'historySelect-h-0', write=args.quick)
                 w.history_page.manage(False)
                 w.history_page.setQuery('no-match')
                 check(key + '-no-matches', 'historyClearSearch', 'historyEmpty', write=args.quick)

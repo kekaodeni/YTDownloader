@@ -73,45 +73,59 @@ Item {
                 }
             }
         }
-        Flow {
+        // A hidden Flow can size itself from its children. A spacer calculated
+        // from that width feeds fractional pixels back into the next layout.
+        // Keep toolbar width owned by the page, even when no records exist.
+        Item {
             id: historyActions
-            Layout.fillWidth: true; Layout.rightMargin: 20; spacing: 8
+            objectName: "historyActions"
+            Layout.fillWidth: true; Layout.rightMargin: 20
+            implicitHeight: Math.max(itemCommands.height, manageButton.y + manageButton.height)
+            readonly property bool compact: width < Math.max(480,
+                openButton.fullWidth + folderButton.fullWidth + more.fullWidth
+                + manageButton.width + 3 * itemCommands.spacing)
             visible: !history.state.managing && history.model.count > 0
             opacity: 1 - root.manageProgress
             component HistoryTool: UiButton {
-                display: historyActions.width < 480 ? AbstractButton.IconOnly : AbstractButton.TextBesideIcon
+                id: tool
+                TextMetrics { id: label; font: tool.font; text: tool.text }
+                readonly property real fullWidth: Math.ceil(label.advanceWidth + leftPadding + rightPadding + icon.width + spacing)
+                display: historyActions.compact ? AbstractButton.IconOnly : AbstractButton.TextBesideIcon
                 hint: display === AbstractButton.IconOnly ? text : ""
             }
-            HistoryTool {
-                id: openButton; objectName: "historyItemOpen"; action: openAction
-                icon.source: assetsBase + "icons/open_regular.svg"; icon.width: 17; icon.height: 17
-            }
-            HistoryTool {
-                id: folderButton; objectName: "historyItemFolder"; action: folderAction
-                icon.source: assetsBase + "icons/folder_regular.svg"; icon.width: 17; icon.height: 17
-            }
-            HistoryTool {
-                id: more; objectName: "historyMore"; text: i18n.messages["common.more"]
-                icon.source: assetsBase + "icons/more_regular.svg"
-                enabled: history.state.selectedId.length > 0
-                onClicked: contextMenu.openAtButton(more, false, 4)
-            }
-            Item {
-                width: Math.max(0, historyActions.width - openButton.width - folderButton.width - more.width - manageButton.width - 4 * historyActions.spacing)
-                height: 1
+            Row {
+                id: itemCommands
+                spacing: 8
+                HistoryTool {
+                    id: openButton; objectName: "historyItemOpen"; action: openAction
+                    icon.source: assetsBase + "icons/open_regular.svg"; icon.width: 17; icon.height: 17
+                }
+                HistoryTool {
+                    id: folderButton; objectName: "historyItemFolder"; action: folderAction
+                    icon.source: assetsBase + "icons/folder_regular.svg"; icon.width: 17; icon.height: 17
+                }
+                HistoryTool {
+                    id: more; objectName: "historyMore"; text: i18n.messages["common.more"]
+                    icon.source: assetsBase + "icons/more_regular.svg"
+                    enabled: history.state.selectedId.length > 0
+                    onClicked: contextMenu.openAtButton(more, false, 4)
+                }
             }
             UiButton {
                 id: manageButton; objectName: "historyManageButton"
+                anchors.right: parent.right
+                y: itemCommands.width + itemCommands.spacing + width > parent.width
+                   ? itemCommands.height + itemCommands.spacing : 0
                 text: i18n.messages["history.manage"]; appearance: "primary"
                 icon.source: assetsBase + "icons/preferences_regular.svg"; icon.width: 17; icon.height: 17
                 onClicked: history.manage(true)
             }
         }
-        Flow {
+        Item {
             id: managementToolbar
-            objectName: "historyManagementToolbar"; Layout.rightMargin: 20
-            Layout.fillWidth: true
-            spacing: 10
+            objectName: "historyManagementToolbar"
+            Layout.fillWidth: true; Layout.rightMargin: 20
+            implicitHeight: Math.max(selectionGroup.height, actionGroup.y + actionGroup.height)
             visible: history.state.managing
             opacity: root.manageProgress
             RowLayout {
@@ -132,7 +146,8 @@ Item {
                     Keys.onEnterPressed: function(event) { event.accepted = true; activateSelectAll() }
                     hoverEnabled: true
                     leftPadding: 8; rightPadding: 8; topPadding: 0; bottomPadding: 0; spacing: 8
-                    implicitWidth: indicator.width + spacing + contentItem.implicitWidth + leftPadding + rightPadding
+                    // The content item already reserves space for the indicator.
+                    implicitWidth: contentItem.implicitWidth + leftPadding + rightPadding
                     implicitHeight: 38
                     Layout.alignment: Qt.AlignVCenter
                     font.family: theme.fontFamily("Button", "全选")
@@ -190,15 +205,13 @@ Item {
                     Layout.alignment: Qt.AlignVCenter
                 }
             }
-            Item {
-                width: Math.max(0, managementToolbar.width - selectionGroup.implicitWidth - actionGroup.width - managementToolbar.spacing * 2)
-                height: 1
-            }
             Flow {
                 id: actionGroup
                 objectName: "historyActionGroup"
-                width: Math.min(managementToolbar.width, remove.width + done.width + spacing + (clear.visible ? clear.width + spacing : 0))
-                spacing: 10
+                anchors.right: parent.right
+                y: selectionGroup.width + spacing + width > parent.width ? selectionGroup.height + spacing : 0
+                width: Math.min(managementToolbar.width, Math.ceil(remove.width + done.width + spacing + (clear.visible ? clear.width + spacing : 0)))
+                spacing: compact ? 6 : 10
                 // Keep the labels of the two destructive actions distinct.
                 // Only omit duplicate glyphs when the translation needs room.
                 readonly property bool compact: managementToolbar.width < 450
@@ -208,7 +221,7 @@ Item {
                     + done.width + 2 * (remove.icon.width + remove.spacing + remove.leftPadding + remove.rightPadding + spacing + 2)
                     <= managementToolbar.width
                 component HistoryDelete: UiDeleteButton {
-                    leftPadding: actionGroup.compact ? 8 : 14
+                    leftPadding: actionGroup.compact ? 7 : 14
                     rightPadding: leftPadding
                     display: actionGroup.iconsFit ? AbstractButton.TextBesideIcon : AbstractButton.TextOnly
                 }
@@ -217,7 +230,7 @@ Item {
                 UiButton {
                     id: done; objectName: "historyManageToggle"
                     text: i18n.messages["common.done"]; appearance: "primary"
-                    leftPadding: actionGroup.compact ? 8 : 14; rightPadding: leftPadding
+                    leftPadding: actionGroup.compact ? 7 : 14; rightPadding: leftPadding
                     onClicked: history.manage(false)
                 }
             }

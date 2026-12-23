@@ -381,3 +381,41 @@ def test_history_management_commands_fit_narrow_window_in_all_locales(quick_wind
             assert all(x >= r or y >= b for r, b in bounds), (lang, name)
             bounds.append((right, bottom))
         assert find_item(w, 'historyList').height() > 120
+        # A separate row for 'Done' wastes the usable height of a small window.
+        done = find_item(w, 'historyManageToggle')
+        assert done.y() == find_item(w, 'historyDeleteSelected').y(), lang
+
+
+def test_hidden_history_bars_do_not_size_themselves_from_spare_space(quick_window, tmp_path, qapp):
+    """A hidden toolbar must not feed its fractional width back into the layout."""
+    w = quick_window
+    w.set_reduce_motion(True)
+    w.i18n.setLanguage('en-US')
+    run_frames(qapp, 80)
+    w.i18n.setLanguage('ja-JP')
+    w.root.resize(500, 560)
+    run_frames(qapp, 80)
+    for name in ('historyActions', 'historyManagementToolbar'):
+        toolbar = find_item(w, name)
+        assert not toolbar.isVisible()
+        toolbar.setWidth(613.375)
+        run_frames(qapp, 50)
+        preferred = toolbar.implicitWidth()
+        toolbar.setWidth(937.625)
+        run_frames(qapp, 50)
+        assert toolbar.implicitWidth() == preferred
+
+    page = prepare(w, tmp_path, qapp)
+    for managing, bar, action in ((False, 'historyActions', 'historyManageButton'),
+                                  (True, 'historyManagementToolbar', 'historyActionGroup')):
+        page.manage(managing)
+        toolbar = find_item(w, bar)
+        command = find_item(w, action)
+        for width, locale in ((1200, 'en-US'), (500, 'ja-JP'), (660, 'ru-RU')):
+            w.i18n.setLanguage(locale)
+            w.root.resize(width, 560)
+            run_frames(qapp, 90)
+            assert toolbar.isVisible() and command.isVisible()
+            assert command.x() + command.width() == pytest.approx(toolbar.width(), abs=1)
+            assert command.y() + command.height() <= toolbar.height() + 1
+            assert toolbar.width() <= w.root.width()
