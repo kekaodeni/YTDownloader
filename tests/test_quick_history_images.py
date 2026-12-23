@@ -8,12 +8,12 @@ from PySide6.QtCore import QUrl
 from yt_downloader.core.models import HistoryRecord, TaskStatus
 from yt_downloader.services.ffmpeg_service import FfmpegService
 from yt_downloader.ui.quick_history_images import render_thumbnail, media_key
-from conftest import run_frames
+from conftest import find_item, run_frames
 
 
 @pytest.mark.integration
 @pytest.mark.parametrize("suffix", [".mp4", ".mkv"])
-def test_history_uses_real_video_then_replaced_embedded_cover(quick_window, qtbot, tmp_path, suffix):
+def test_history_uses_real_video_then_replaced_embedded_cover(quick_window, qtbot, qapp, tmp_path, suffix):
     service = FfmpegService(shell_thumbnail_checker=lambda *_: True)
     if not service.available:
         pytest.skip('FFmpeg unavailable')
@@ -25,12 +25,24 @@ def test_history_uses_real_video_then_replaced_embedded_cover(quick_window, qtbo
     page.configure_thumbnails(service, tmp_path / 'history-cache')
     record = HistoryRecord('complete', 'video', 'https://example.invalid', '竖屏视频', media,
                            '1080p', media.stat().st_size, None, TaskStatus.COMPLETED, 'now')
-    page.set_records([record])
-    page.select(record.task_id)
+    # History already owns a delegate for the pending task. The final name can
+    # change during remuxing, but completion must refresh the same row in place.
+    pending = replace(record, status=TaskStatus.PENDING, file_path=tmp_path / 'pending.part', file_size=None)
+    page.set_records([pending])
+    run_frames(qapp)
+    row = find_item(quick_window, 'history-complete')
+    page.set_records([replace(pending, status=TaskStatus.DOWNLOADING_VIDEO)])
+    assert not page.model.get(0)['thumbnail']
     before = hashlib.sha256(media.read_bytes()).hexdigest()
-    page.requestThumbnail(record.task_id)
+    page.set_records([record])
+    assert find_item(quick_window, 'history-complete') is row
+    quick_window._select_page(1)
+    page.select(record.task_id)
     qtbot.waitUntil(lambda: bool(page.model.get(0)['thumbnail']), timeout=10000)
     first = page.model.get(0)['thumbnail']
+    cover_item = find_item(quick_window, 'historyCover-complete')
+    qtbot.waitUntil(lambda: cover_item.property('sourceAspectRatio') < 1, timeout=5000)
+    assert cover_item.property('source') == first
     first_image = QImage(QUrl(first).toLocalFile())
     assert first_image.height() > first_image.width()
     assert first_image.pixelColor(20, 20).blue() > 200
@@ -79,7 +91,6 @@ def test_history_ignores_active_missing_and_stale_thumbnail_results(quick_window
 
 
 def test_history_cover_layout_fits_portrait_landscape_and_compact_window(quick_window, qapp, tmp_path):
-    from conftest import run_frames, find_item
     from PIL import Image
     records = []
     for name, size in (("portrait", (90, 160)), ("landscape", (160, 90))):

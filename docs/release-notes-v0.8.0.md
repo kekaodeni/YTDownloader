@@ -3,6 +3,7 @@
 - **Update yt-dlp separately.** Choose Stable or Nightly, pin a version or switch back to the bundled engine in Settings → Tools and diagnostics. The app verifies the matching EJS package and applies changes on the next launch.
 - **Keep downloads in order.** The newest task stays first even when paused. Right-click anywhere on a card for available actions, or remove several finished cards at once while keeping the files and history.
 - **Find downloads faster.** Press Ctrl+F in History to search by title, file name, site, playlist, quality or date. Combine terms with spaces. Bulk actions apply to eligible results in the current view.
+- **See thumbnails as downloads finish.** History now loads previews for newly completed videos, including posts from X, without an app restart.
 - **Save covers and subtitles together.** Select one or both in Toolbox and save them to the same folder without downloading the video.
 - **Check MKV covers in File Explorer.** After embedding a frame, YTDownloader checks the thumbnail Windows returns. Optional Icaros 3.3.6 support is downloaded only with your approval. Installation requires administrator permission. You can check, repair or restore your account’s settings without changing the default player.
 - **See clearer status messages.** Bilibili login warnings now distinguish guest access from successful parsing. Cookie alerts distinguish expired sessions from read and decryption errors and offer the next step for each. Update checks can use the official release index when GitHub limits API requests.
@@ -22,6 +23,7 @@ The ZIP includes yt-dlp, Deno and FFmpeg. Icaros is optional. The app verifies s
 - **独立更新 yt-dlp。** 在「设置 → 工具与诊断」选择稳定版或每日构建版，锁定指定版本，或恢复内置引擎。软件会校验配套的 EJS 组件，重启后生效。
 - **下载任务保持创建时间倒序。** 暂停后最新任务仍在最前面。右键点击任务卡任意位置即可查看可用操作，也可以批量移除已结束的任务卡，保留文件和历史记录。
 - **更快找到下载记录。** 在历史记录按 Ctrl+F，可按标题、文件名、站点、播放列表、画质或日期搜索。多个关键词用空格分隔。批量操作只影响当前视图中符合条件的结果。
+- **下载完成后自动显示封面。** 修复了 X 等网站的视频下载完成后，历史记录里的封面需要重启软件才会显示的问题。
 - **封面与字幕一起保存。** 在工具箱中单选或同时勾选两项，保存到同一目录，无需下载视频。
 - **验证资源管理器中的 MKV 封面。** 写入视频帧后，软件会检查 Windows 实际返回的缩略图。可选的 Icaros 3.3.6 仅在你确认后下载，安装需要管理员授权。可检查、修复或恢复当前账户的设置，默认播放器保持不变。
 - **登录和更新提示更清楚。** B 站登录失效时会明确提示游客权限，避免将解析成功误认为登录成功。Cookie 提示会区分登录失效、读取失败和解密失败，并给出相应的处理建议。GitHub API 限流时可通过官方发布列表继续检查更新。

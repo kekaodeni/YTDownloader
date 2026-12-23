@@ -276,9 +276,11 @@ Item {
                 id: historyRow
                 required property var item
                 objectName: "history-" + item.id
-                readonly property string sourceId: item.id
-                onSourceIdChanged: if (sourceId) history.requestThumbnail(sourceId)
-                ListView.onReused: history.requestThumbnail(item.id)
+                // A pending row keeps its delegate and id when the download finishes.
+                // Request the final file on that transition, even on a hidden page.
+                readonly property string completedId: item.statusCode === "COMPLETED" ? item.id : ""
+                onCompletedIdChanged: if (completedId) history.requestThumbnail(completedId)
+                ListView.onReused: if (completedId) history.requestThumbnail(completedId)
                 width: list.width - 20; height: row.implicitHeight + 28
                 property bool rowSelected: history.state.managing ? item.checked : item.id === history.state.selectedId
                 property int rowCursorShape: hover.cursorShape
