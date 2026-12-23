@@ -2,11 +2,21 @@
 import os
 import re
 import sys
+import hashlib
+import subprocess
 from pathlib import Path
 from PySide6.QtCore import QLibraryInfo
 from PyInstaller.utils.hooks import collect_all, copy_metadata
 
 root = Path(SPEC).resolve().parent
+setup = Path(workpath) / "CoverSetup.exe"
+compiler = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+subprocess.run([str(compiler), "/nologo", "/target:winexe", "/platform:x64", "/optimize+",
+                "/reference:System.IO.Compression.dll", "/out:" + str(setup),
+                str(root / "scripts/CoverSetup.cs")], check=True)
+# The helper digest travels inside the frozen Python archive, not beside the EXE.
+(setup.parent / "_cover_setup_identity.py").write_text(
+    "SHA256 = " + repr(hashlib.sha256(setup.read_bytes()).hexdigest()), encoding="ascii")
 yt_datas, yt_bins, yt_hidden = collect_all("yt_dlp")
 ejs_datas, ejs_bins, ejs_hidden = collect_all("yt_dlp_ejs")
 curl_datas, curl_bins, curl_hidden = collect_all("curl_cffi")
@@ -24,6 +34,7 @@ if missing:
     raise SystemExit("Missing locked tools: " + ", ".join(missing) + ". Run scripts/prepare_tools.ps1 first.")
 
 datas = yt_datas + ejs_datas + curl_datas + [
+    (str(setup), "tools/cover"),
     (str(root / "assets"), "assets"),
     (str(root / "browser-extension" / "shared"), "browser-extension/shared"),
     (str(root / "browser-extension" / "manifests"), "browser-extension/manifests"),
@@ -53,7 +64,7 @@ hiddenimports = yt_hidden + ejs_hidden + curl_hidden + [
 
 a = Analysis(
     [str(root / "src" / "yt_downloader" / "__main__.py")],
-    pathex=[str(root / "src")],
+    pathex=[str(root / "src"), str(setup.parent)],
     binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,

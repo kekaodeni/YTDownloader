@@ -9,6 +9,7 @@ from PySide6.QtGui import QImageReader, QDesktopServices
 from yt_downloader.core.errors import AppError
 from yt_downloader.infrastructure.explorer_provider import IcarosStatus, icaros_status
 from yt_downloader.services.ffmpeg_service import FfmpegService, ExplorerCoverStatus
+from yt_downloader.services.explorer_covers import CoverTarget
 from yt_downloader.core.formatting import format_duration
 from yt_downloader.ui.quick_dialogs import DialogSession
 from yt_downloader.workers.function_worker import FunctionWorker
@@ -26,6 +27,8 @@ class CoverSession(DialogSession):
                          applyEnabled=False, controlsEnabled=True, completed=False, explorerNeedsSupport=False,
                          explorerPreview='', icaros='')
         self._save_copy = not FfmpegService.supports_embedded_cover(media_path)
+        self.cover_support = parent.cover_support
+        self.cover_target = None
         self.update(icaros=icaros_status('.mkv' if self._save_copy else media_path.suffix).value)
         self.update(applyText='另存为 MKV 并写入封面' if self._save_copy else '写入视频封面')
         self.update(message='此格式不能直接内嵌封面。将另存为 MKV，不重新编码，保留原文件；历史记录改为打开新副本。' if self._save_copy else '预览图片只用于写入视频，关闭窗口后会自动清理。')
@@ -129,6 +132,13 @@ class CoverSession(DialogSession):
     def _cover_ready(self, result):
         self._applying = False
         self._completed = True
+        if (result.file_path.suffix.lower() == '.mkv' and result.icaros == IcarosStatus.NONE
+                and result.explorer_status in {ExplorerCoverStatus.NOT_USED, ExplorerCoverStatus.UNAVAILABLE}):
+            try:
+                self.cover_target = CoverTarget(result.file_path, self.preview_path.read_bytes(),
+                                                result.file_path.stat().st_mtime_ns)
+            except OSError:
+                pass
         self.preview_path.unlink(missing_ok=True)
         self.media_path = result.file_path
         mismatch = result.explorer_status == ExplorerCoverStatus.NOT_USED
@@ -138,6 +148,8 @@ class CoverSession(DialogSession):
                     explorerNeedsSupport=result.icaros == IcarosStatus.NONE and result.explorer_status in {
                         ExplorerCoverStatus.NOT_USED, ExplorerCoverStatus.UNAVAILABLE})
         self.thumbnail_set.emit(result)
+        if self.cover_target and self._state['open'] and not self._reject_pending:
+            self.cover_support.offer(self, automatic=True)
 
     @Slot()
     def revealFile(self):
@@ -146,7 +158,9 @@ class CoverSession(DialogSession):
 
     @Slot()
     def openExplorerSupport(self):
-        if self._state['explorerNeedsSupport']:
+        if self._state['explorerNeedsSupport'] and self.cover_target:
+            self.cover_support.offer(self)
+        elif self._state['explorerNeedsSupport']:
             QDesktopServices.openUrl(QUrl('https://github.com/Xanashi/Icaros#installationactivation'))
 
     def _cover_failed(self, error):

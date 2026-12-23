@@ -191,6 +191,7 @@ class AppController:
         self._persisted_task_stages: dict[str, TaskStatus] = {}
         self._progress_dispatch = ProgressEventCoalescer(self.window)
         self.update_http = SecureUpdateHttpClient(self.network)
+        self.window.cover_support.configure(paths.data, self.update_http)
         self.update_capability = detect_update_capability(trusted_keys=PRODUCTION_TRUSTED_KEYS)
         self.updates = UpdateService(
             current_version=__version__,

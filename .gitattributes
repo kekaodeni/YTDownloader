@@ -1,1 +1,2 @@
 tests/fixtures/update_v041/*.py -text
+licenses/Icaros-3.3.6.txt -text

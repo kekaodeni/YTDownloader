@@ -11,7 +11,9 @@ Dialog {
     readonly property bool isError: s.kind === "error" || s.kind === "empty_media"
     readonly property bool isExit: s.kind === "confirm" && !!s.exitPrompt
     readonly property bool isCover: s.kind === "cover"
-    readonly property bool compact: isRemoval || isError || isExit || isCover
+    readonly property bool isSupport: s.kind === "coverSupport"
+    readonly property bool compact: isRemoval || isError || isExit || isCover || isSupport
+    readonly property var support: coverSupport.state
     readonly property bool isRemoval: s.kind === "confirm" && !!s.removal && !s.hasFolder
     readonly property bool isBrowserGuide: s.kind === "browser_guide"
     objectName: "dialog-" + s.kind
@@ -19,7 +21,7 @@ Dialog {
     focus: true
     closePolicy: isBrowserGuide && s.closeEnabled ? Popup.CloseOnEscape : Popup.NoAutoClose
     Shortcut { sequence: "Escape"; enabled: !popup.isBrowserGuide && popup.opened && popup.activeFocus && popup.s.closeEnabled; onActivated: popup.session.reject() }
-    width: Math.min(isBrowserGuide ? 680 : isExit ? 448 : isRemoval ? 424 : isError ? 496 : 620, parent ? parent.width - 32 : 620)
+    width: Math.min(isBrowserGuide ? 680 : isExit ? 448 : isRemoval ? 424 : isError || isSupport ? 496 : 620, parent ? parent.width - 32 : 620)
     height: Math.min(isBrowserGuide ? 624 : implicitHeight, parent ? parent.height - 40 : 700)
     x: parent ? (parent.width - width) / 2 : 0
     y: parent ? (parent.height - height) / 2 : 0
@@ -31,14 +33,14 @@ Dialog {
     header: Item {
         implicitHeight: popup.isBrowserGuide ? guideHeader.implicitHeight + 36
                       : popup.isExit ? heading.implicitHeight + 28
-                      : popup.isError || popup.isCover ? Math.max(72, heading.implicitHeight + 40) : 66
+                      : popup.isError || popup.isCover || popup.isSupport ? Math.max(72, heading.implicitHeight + 40) : 66
         Rectangle {
-            visible: popup.isError || popup.isExit || popup.isCover
+            visible: popup.isError || popup.isExit || popup.isCover || popup.isSupport
             x: 24; y: popup.isExit ? 24 : 20; width: popup.isExit ? 42 : 36; height: width; radius: 10
             color: Qt.alpha(theme.state.accent, .1)
             UiGlyph {
                 anchors.centerIn: parent
-                name: popup.isCover ? "image" : popup.isExit ? (popup.s.pausedOnly ? "pause" : "history") : "info"
+                name: popup.isSupport ? "folder" : popup.isCover ? "image" : popup.isExit ? (popup.s.pausedOnly ? "pause" : "history") : "info"
                 size: popup.isExit ? 22 : 20
                 tint: theme.state.accent
             }
@@ -47,10 +49,11 @@ Dialog {
             id: heading; objectName: "dialogTitle"; visible: !popup.isBrowserGuide
             anchors.left: parent.left; anchors.right: parent.right; anchors.margins: 24
             anchors.verticalCenter: parent.verticalCenter
-            anchors.leftMargin: popup.isExit ? 80 : popup.isError || popup.isCover ? 72 : 24
+            anchors.leftMargin: popup.isExit ? 80 : popup.isError || popup.isCover || popup.isSupport ? 72 : 24
             anchors.verticalCenterOffset: popup.isExit ? 8 : popup.compact ? 3 : 0
-            wrapMode: popup.isError || popup.isExit || popup.isCover ? Text.Wrap : Text.NoWrap
-            text: popup.s.title; role: "SectionTitle"; elide: Text.ElideRight
+            wrapMode: popup.isError || popup.isExit || popup.isCover || popup.isSupport ? Text.Wrap : Text.NoWrap
+            text: popup.isSupport ? i18n.messages["cover.explorer_support"] : popup.s.title
+            role: "SectionTitle"; elide: Text.ElideRight
         }
         ColumnLayout {
             id: guideHeader
@@ -126,11 +129,15 @@ Dialog {
             Keys.onEscapePressed: if (popup.s.closeEnabled) popup.session.reject()
             UiText {
                 id: dialogMessage
-                objectName: "dialogMessage"; visible: !popup.isBrowserGuide
+                objectName: "dialogMessage"; visible: !popup.isBrowserGuide && !popup.isSupport
                 Layout.fillWidth: true; Layout.minimumWidth: 0
                 Layout.leftMargin: popup.isExit ? 56 : 0
                 lineHeight: popup.compact ? 1.25 : 1
                 text: popup.s.message; wrapMode: Text.Wrap; color: theme.state.secondary
+            }
+            Loader {
+                Layout.fillWidth: true; visible: active; active: popup.isSupport
+                sourceComponent: Component { CoverSetupBody {} }
             }
             Loader { objectName: "browserGuideLoader"; Layout.fillWidth: true; Layout.topMargin: 20; Layout.bottomMargin: 16; visible: active; active: popup.isBrowserGuide; sourceComponent: Component { BrowserInstallGuide {
                 session: popup.session
@@ -296,6 +303,12 @@ Dialog {
                 icon.width: 17; icon.height: 17
                 onClicked: popup.session.answer(true)
             }
+            UiButton {
+                objectName: "supportAccept"
+                visible: popup.isSupport && !popup.support.busy && !popup.support.outcome
+                text: popup.support.action ? i18n.messages["support." + popup.support.action] : ""
+                appearance: "primary"; onClicked: coverSupport.accept()
+            }
             UiButton { text: popup.s.applyText || i18n.messages["action.set_video_cover"]; appearance: "primary"; visible: popup.s.kind === "cover" && !popup.s.completed; enabled: popup.s.applyEnabled || false; onClicked: popup.session.apply() }
             UiButton { text: i18n.messages["common.preview"]; visible: popup.s.kind === "cover" && !popup.s.completed; enabled: popup.s.previewEnabled || false; onClicked: popup.session.generatePreview() }
             UiButton { objectName: "coverReveal"; text: i18n.messages["action.open_folder"]; visible: popup.isCover && !!popup.s.completed; onClicked: popup.session.revealFile() }
@@ -310,7 +323,9 @@ Dialog {
                 id: cancelAction; objectName: "dialogCancel"
                 width: popup.isExit ? actions.exitWidth : popup.isRemoval ? actions.buttonWidth : popup.isError ? Math.max(96, implicitWidth) : implicitWidth
                 leftPadding: popup.isRemoval ? 26 : 14; rightPadding: leftPadding
-                text: popup.s.kind === "confirm" ? popup.s.cancelText : popup.s.kind === "update" ? popup.s.dismissText : i18n.messages["common.close"]
+                text: popup.isSupport && !popup.support.outcome
+                    ? i18n.messages[popup.support.action === "install" && !popup.support.busy ? "common.later" : "common.cancel"]
+                    : popup.s.kind === "confirm" ? popup.s.cancelText : popup.s.kind === "update" ? popup.s.dismissText : i18n.messages["common.close"]
                 appearance: popup.isExit || popup.s.kind === "empty_media" ? "primary" : "normal"
                 enabled: popup.s.closeEnabled; onClicked: popup.session.reject()
             }

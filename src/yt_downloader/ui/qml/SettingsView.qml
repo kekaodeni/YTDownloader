@@ -379,6 +379,7 @@ Item {
                                         label: "FFmpeg"
                                     }
                                 }
+                                CoverSupportCard { Layout.fillWidth: true }
                                 SettingCard {
                                     Layout.fillWidth: true
                                     SettingHeader {

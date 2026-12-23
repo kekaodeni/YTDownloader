@@ -6,6 +6,7 @@
 - **Deno 2.9.5** — MIT; full text in `licenses/DENO-MIT.txt`.
 - **Microsoft Fluent System Icons** — MIT; full text in `assets/icons/LICENSE.txt`.
 - **PySocks 1.7.1** — BSD-3-Clause; full text in `licenses/PYSOCKS-BSD.txt`.
+- **Icaros Shell Extensions 3.3.6** (optional, Tabibito Technology) is downloaded separately from the author's GitHub release only on request. The ZIP is verified before installation and retains its original licenses. See `licenses/Icaros-3.3.6.txt` in the source or `third_party_licenses/Icaros-3.3.6.txt` in the Windows package.
 - **FFmpeg N-126374-g089a48eb36-20260831** — static GPL build. Full license text is extracted from the official build into `licenses/FFMPEG-GPL.txt`; exact source and verification information are in `licenses/FFMPEG-SOURCE.txt` and `tools.lock.json`.
 
 The distributable also contains `PYTHON-RUNTIME-LICENSES.json` and the license files shipped by each pinned Python runtime dependency.

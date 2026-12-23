@@ -55,6 +55,7 @@ def run(output):
         calls['shell_notifications'] += 1
     windows_thumbnail.shell_thumbnail_matches = unavailable
     windows_thumbnail._shell_image = unavailable
+    windows_thumbnail.refresh_thumbnail = unavailable
     windows_thumbnail.notify_shell_updated = no_notification
 
     import pytest

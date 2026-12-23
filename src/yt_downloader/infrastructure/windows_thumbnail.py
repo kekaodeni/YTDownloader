@@ -17,6 +17,10 @@ from PySide6.QtGui import QImage
 
 logger = logging.getLogger(__name__)
 _ISHELL_ITEM_IMAGE_FACTORY = "bcc18b79-ba16-442f-80c4-8a59c30c463b"
+_ISHELL_ITEM = "43826d1e-e718-42ee-bc55-a1e261c37bfe"
+_LOCAL_THUMBNAIL_CACHE = "50ef4544-ac9f-4a8e-b21b-8a26180db13f"
+_ITHUMBNAIL_CACHE = "f676c15d-596a-4ce2-8234-33996f445db1"
+_WTS_FORCEEXTRACTION = 0x4
 _SIIGBF_BIGGERSIZEOK = 0x00000001
 _SIIGBF_THUMBNAILONLY = 0x00000008
 _SHCNE_UPDATEITEM = 0x00002000
@@ -76,6 +80,45 @@ def _read_bitmap(bitmap: ctypes.c_void_p) -> QImage | None:
         return image if rows == height else None
     finally:
         gdi.DeleteDC(dc)
+
+
+def _method(obj, index, *argtypes):
+    table = ctypes.cast(obj, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
+    return ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, *argtypes)(table[index])
+
+
+def refresh_thumbnail(path: Path, size: int = 256) -> bool:
+    """Ask Windows to regenerate this file's thumbnail, including a cached failure."""
+    if os.name != "nt" or not path.is_file():
+        return False
+    ole = ctypes.windll.ole32
+    hr = ole.CoInitializeEx(None, 2)
+    if hr < 0 and hr != _RPC_E_CHANGED_MODE:
+        return False
+    hr_init_ok = hr in (0, 1)
+    ptr = ctypes.c_void_p
+    cache, item, bitmap = ptr(), ptr(), ptr()
+    try:
+        hr = ole.CoCreateInstance(ctypes.byref(_GUID.parse(_LOCAL_THUMBNAIL_CACHE)), None, 1,
+                                  ctypes.byref(_GUID.parse(_ITHUMBNAIL_CACHE)), ctypes.byref(cache))
+        if hr < 0 or not cache.value:
+            return False
+        hr = ctypes.windll.shell32.SHCreateItemFromParsingName(
+            ctypes.c_wchar_p(str(path.absolute())), None, ctypes.byref(_GUID.parse(_ISHELL_ITEM)),
+            ctypes.byref(item))
+        if hr < 0 or not item.value:
+            return False
+        get_thumbnail = _method(cache, 3, ptr, ctypes.c_uint, ctypes.c_uint, ptr, ptr, ptr)
+        hr = get_thumbnail(cache, item, size, _WTS_FORCEEXTRACTION, ctypes.byref(bitmap), None, None)
+        if hr < 0:
+            logger.info("Thumbnail refresh for %s failed (HRESULT 0x%08X)", path.suffix, hr & 0xFFFFFFFF)
+        return hr >= 0 and bool(bitmap.value)
+    finally:
+        for obj in (bitmap, item, cache):
+            if obj.value:
+                _method(obj, 2)(obj)
+        if hr_init_ok:
+            ole.CoUninitialize()
 
 
 def _shell_image(path: Path, size: int = 256) -> QImage | None:

@@ -58,6 +58,15 @@ YTDownloader is a modern Windows frontend for yt-dlp with download archives, sta
 
 片段下载保留无损 stream-copy，实际起止位置和时长可能受关键帧影响。封面、章节、字幕等选项取决于源站是否提供对应内容，以及输出容器是否支持；SponsorBlock 标记取决于其服务是否有该视频的数据。
 
+### MKV 封面显示（开发版）
+
+在历史记录中设置视频封面后，软件会核对资源管理器返回的缩略图。首次无法确认 MKV 封面时会提供可选设置。选择“稍后”仍可使用视频内的封面，以后可在“设置 → 工具与诊断 → 资源管理器封面支持”处理。
+
+- **检查状态** 用本地测试短片核验内嵌封面，无需联网或改写个人视频。
+- **安装并启用** 从 [Icaros 官方发行页](https://github.com/Xanashi/Icaros/releases/tag/v3.3.6) 下载 3.3.6 原包。请先阅读[第三方许可](licenses/Icaros-3.3.6.txt)。安装助手复核 SHA-256 后将组件安装到 Program Files，并注册缩略图提供程序，需要 Windows 管理员授权。安装功能随完整 Windows x64 便携版提供。
+- **修复配置** 复用已安装的 Icaros。软件会备份当前用户的 MKV 缩略图关联，启用内嵌封面优先选项，不修改默认播放器、属性处理程序或系统阻止列表。验证失败时回退本次用户设置。
+- **恢复原设置** 撤销由本应用管理的用户设置，保留其他软件后来修改的值。此操作不会卸载已注册的组件，也不会删除视频中的封面。删除便携版文件夹前，如不再需要此功能，请先恢复原设置。
+
 ### 浏览器扩展：发送到 YTDownloader
 
 1. 完整解压便携 ZIP，保留同目录的 `YTDownloaderBridge.exe` 和 `BrowserExtensions`。

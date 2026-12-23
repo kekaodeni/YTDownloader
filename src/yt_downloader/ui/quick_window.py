@@ -21,6 +21,7 @@ from yt_downloader.ui.quick_download import DownloadPresenter
 from yt_downloader.ui.quick_toolbox import ToolboxPresenter
 from yt_downloader.ui.quick_browser_companion import BrowserCompanionPresenter
 from yt_downloader.ui.quick_history import HistoryPresenter
+from yt_downloader.ui.quick_explorer_covers import CoverSupportPresenter
 from yt_downloader.ui.quick_images import ImageStore
 from yt_downloader.ui.quick_settings import SettingsPresenter
 from yt_downloader.ui.quick_state import ViewState
@@ -104,6 +105,7 @@ class MainWindow(ViewState):
         self._refresh_localized_shell()
         self.images = ImageStore()
         self.dialogs = DialogBridge(self, self.i18n)
+        self.cover_support = CoverSupportPresenter(self)
         self.cookies = CookiePresenter(self, translator=self.i18n)
         self.dialogs.sessionsChanged.connect(self._finish_close)
         self.download_page = DownloadPresenter(settings.download_directory, self.images, self, translator=self.i18n)
@@ -137,6 +139,7 @@ class MainWindow(ViewState):
         for name, value in (('shell', self), ('theme', self.theme), ('download', self.download_page),
                             ('toolbox', self.toolbox_page),
                             ('browserCompanion', self.browser_companion),
+                            ('coverSupport', self.cover_support),
                             ('history', self.history_page), ('engines', self.engines), ('settings', self.settings_page), ('dialogs', self.dialogs), ('cookies', self.cookies), ('i18n', self._catalog)):
             context.setContextProperty(name, value)
         context.setContextProperty('assetsBase', QUrl.fromLocalFile(str(resource_path('assets')) + '/'))
@@ -406,6 +409,9 @@ class MainWindow(ViewState):
 
     @Slot()
     def requestClose(self):
+        if self.cover_support.state['busy']:
+            self.cover_support.cancel()
+            return
         if self._state['recoveryBusy'] or self._closing_after_cancel or self._exit_prompt:
             return
         if not self._busy and not self._update_busy and not self._cover_busy():
