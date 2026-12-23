@@ -256,6 +256,8 @@ class AppController:
         download.cookie_enabled_changed.connect(self._save_cookie_use)
         download.parse_requested.connect(self.fetch_metadata)
         download.parse_cancel_requested.connect(self.metadata_process.cancel)
+        download.submissionStarted.connect(self.queue.defer_cold_start)
+        download.submissionSettled.connect(self.queue.release_cold_start)
         download.download_requested.connect(self.enqueue_download)
         download.collection_download_requested.connect(self.enqueue_collection)
         download.cancel_requested.connect(self.queue.cancel)
@@ -368,7 +370,7 @@ class AppController:
                         reparse_callback=lambda: in_toolbox(self.window.toolbox_page.requestParse))
 
     def _sync_background_busy(self):
-        self.window.set_download_busy(self.queue.is_busy or self.toolbox.is_busy)
+        self.window.set_download_busy(self.queue.is_busy, toolbox_busy=self.toolbox.is_busy)
 
     def _save_cookie_profiles(self, profiles):
         try:

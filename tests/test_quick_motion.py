@@ -81,3 +81,84 @@ def test_busy_exit_waits_for_cancel_completion(quick_window,qapp):
     assert cancelled==[True] and not quick_window.state['allowClose']
     quick_window.set_download_busy(False)
     assert quick_window.state['allowClose']
+
+
+def test_paused_exit_is_safe_and_counts_only_unfinished_tasks(quick_window, qapp, tmp_path):
+    w = quick_window
+    page = w.download_page
+    req = _request(tmp_path)
+    page.add_task(req)
+    page.paused_task(req.task_id)
+    page.add_task(replace(req, task_id='done'))
+    page.fail_task('done', TaskStatus.CANCELLED)
+    w.set_download_busy(True)
+    cancelled = []
+    w.cancel_all_requested.connect(lambda: cancelled.append(True))
+    w.requestClose()
+    w.requestClose()
+    run_frames(qapp, 360)
+    session, = w.dialogs.sessions
+    assert session.state['title'] == '有 1 个下载任务已暂停'
+    assert '临时文件' in session.state['message']
+    safe = find_item(w, 'dialogCancel')
+    exit_action = find_item(w, 'confirmAccept')
+    assert safe.hasActiveFocus() and safe.property('text') == '暂不退出'
+    assert safe.width() == exit_action.width() and safe.x() > exit_action.x()
+    w.i18n.setLanguage('en-US')
+    assert session.state['title'] == 'Paused downloads: 1'
+    assert session.state['cancelText'] == 'Stay in app'
+    QTest.keyClick(w.root, Qt.Key_Escape)
+    run_frames(qapp, 300)
+    assert not w.dialogs.sessions and not cancelled
+    assert w.root.isVisible() and page.task_status(req.task_id) is TaskStatus.PAUSED
+
+    w.requestClose()
+    run_frames(qapp, 360)
+    click_item(w, find_item(w, 'dialogCancel'))
+    run_frames(qapp, 300)
+    assert not w.dialogs.sessions and not cancelled
+    assert page.task_status(req.task_id) is TaskStatus.PAUSED
+
+
+def test_exit_prompt_accounts_for_other_work_and_dismisses_when_idle(quick_window, tmp_path):
+    w = quick_window
+    req = _request(tmp_path)
+    w.download_page.add_task(req)
+    w.download_page.paused_task(req.task_id)
+    w.set_download_busy(True, toolbox_busy=True)
+    w.requestClose()
+    session, = w.dialogs.sessions
+    assert not session.state['pausedOnly']
+    w.set_update_busy(True)
+    w.set_download_busy(True)
+    assert not session.state['pausedOnly']
+    w.set_update_busy(False)
+    assert session.state['pausedOnly']
+    w.set_download_busy(False)
+    assert not session.state['open'] and not w.state['allowClose']
+
+
+def test_cold_submission_releases_after_collapse_or_immediate_rejection(quick_window, qapp, tmp_path):
+    page = quick_window.download_page
+    panel = find_item(quick_window, 'downloadPanel')
+    req = _request(tmp_path)
+    page.set_url(req.video.url)
+    page.show_video(req.video)
+    run_frames(qapp, 420)
+    events = []
+    page.submissionStarted.connect(lambda: events.append('requested'))
+    page.submissionSettled.connect(lambda: events.append(('settled', panel.isVisible())))
+    # No receiver accepts this submission. The panel and queue must stay usable.
+    page.requestDownload()
+    assert events == ['requested', ('settled', True)]
+    events.clear()
+
+    def accept(*_):
+        page.add_task(req)
+        page.submitted(1)
+
+    page.download_requested.connect(accept)
+    click_item(quick_window, find_item(quick_window, 'downloadButton'))
+    assert page.taskCount == 1 and events == ['requested']
+    run_frames(qapp, 550)
+    assert panel.height() == 0 and events == ['requested', ('settled', False)]

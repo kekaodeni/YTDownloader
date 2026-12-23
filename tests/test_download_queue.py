@@ -93,6 +93,39 @@ class ControlledService:
         return DownloadResult(request.task_id, request.output_directory / f"{request.task_id}.mp4", 2, "now")
 
 
+def test_cold_queue_can_cancel_before_first_frame_and_does_not_delay_warm_tasks(qtbot, tmp_path):
+    service = ControlledService()
+    queue = DownloadQueueController(service, max_concurrent=1)
+    started = []
+    queue.task_started.connect(started.append)
+    req = _request(tmp_path)
+    queue.defer_cold_start()
+    queue.enqueue(replace(req, task_id='cancel'))
+    queue.enqueue(replace(req, task_id='first'))
+    queue.set_concurrency(2)
+    assert queue.is_busy and queue.pending_count == 2 and not started
+    assert queue.cancel('cancel')
+    queue.release_cold_start()
+    queue.release_cold_start()
+    assert started == ['first']
+    qtbot.waitUntil(lambda: not queue.is_busy)
+    queue.defer_cold_start()
+    queue.enqueue(replace(req, task_id='second'))
+    assert started == ['first', 'second']
+    qtbot.waitUntil(lambda: not queue.is_busy)
+    assert service.calls == started
+
+
+def test_cold_queue_recovers_without_a_presented_frame(qtbot, tmp_path):
+    service = ControlledService()
+    queue = DownloadQueueController(service)
+    queue.defer_cold_start()
+    queue.enqueue(replace(_request(tmp_path), task_id='hidden'))
+    assert queue.task_position('hidden') == 'pending'
+    qtbot.waitUntil(lambda: not queue.is_busy, timeout=2000)
+    assert service.calls == ['hidden']
+
+
 def test_queue_runs_only_one_download_at_a_time(qtbot, tmp_path: Path) -> None:
     service = ControlledService()
     queue = DownloadQueueController(service, max_concurrent=1)

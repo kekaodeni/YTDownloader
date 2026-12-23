@@ -116,6 +116,8 @@ class TaskPresentation:
 
 
 class DownloadPresenter(ViewState):
+    submissionStarted = Signal()
+    submissionSettled = Signal()
     collection_download_requested = Signal(object, object)
     parse_requested = Signal(str)
     parse_cancel_requested = Signal()
@@ -442,6 +444,10 @@ class DownloadPresenter(ViewState):
     def taskCount(self):
         # A summary is one row, but still represents several individual jobs.
         return len(self.cards)
+
+    def paused_only_count(self):
+        unfinished = [card for key, card in self.cards.items() if key not in self._terminal_task_ids]
+        return len(unfinished) if all(card.status is TaskStatus.PAUSED for card in unfinished) else 0
 
     @Property(QObject, constant=True)
     def entries(self):
@@ -1040,6 +1046,17 @@ class DownloadPresenter(ViewState):
 
     @Slot()
     def requestDownload(self):
+        if not self._state['panelOpen']:
+            return self._request_download()
+        self.submissionStarted.emit()
+        try:
+            self._request_download()
+        finally:
+            # Partial batches and validation errors leave the editor open.
+            if self._state['panelOpen']:
+                self.submissionSettled.emit()
+
+    def _request_download(self):
         index = self._state['formatIndex']
         if self.video and self._state['playlist'] and self._selected_entries and not self._state['busy']:
             selected = []

@@ -9,7 +9,7 @@ import threading
 import time
 from typing import Protocol
 
-from PySide6.QtCore import QObject, QThread, Signal, Slot
+from PySide6.QtCore import QObject, QThread, QTimer, Signal, Slot
 
 from yt_downloader.core.errors import (
     AppError,
@@ -134,6 +134,23 @@ class DownloadQueueController(QObject):
         self._paused_tasks = {}
         self.max_concurrent = max_concurrent
         self._paused = set()
+        self._worker_started = False
+        self._startup_hold = QTimer(self, singleShot=True, interval=500)
+        self._startup_hold.timeout.connect(self._start_next)
+
+    @Slot()
+    def defer_cold_start(self):
+        # First-use yt-dlp initialization competes with Qt's Python bindings
+        # for the GIL. Publish pending rows immediately, but wait for the UI's
+        # transition. The timer is a fallback for a window that stops painting.
+        if not self._worker_started:
+            self._startup_hold.start()
+
+    @Slot()
+    def release_cold_start(self):
+        if self._startup_hold.isActive():
+            self._startup_hold.stop()
+            self._start_next()
 
     @property
     def is_busy(self):
@@ -239,6 +256,8 @@ class DownloadQueueController(QObject):
                 self.cancel(request.task_id)
 
     def _start_next(self):
+        if self._startup_hold.isActive():
+            return
         while len(self._active) < self.max_concurrent and self._pending:
             request = next((item for item in self._pending if '' not in self._paused
                             and getattr(item, 'batch_id', '') not in self._paused), None)
@@ -259,6 +278,7 @@ class DownloadQueueController(QObject):
             self._active[request.task_id] = (request, thread, worker, cancel)
             if not request.resume_partial:
                 self.task_started.emit(request.task_id)
+            self._worker_started = True
             thread.start()
 
     @Slot(object)

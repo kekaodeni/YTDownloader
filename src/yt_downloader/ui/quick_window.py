@@ -16,7 +16,7 @@ from PySide6.QtQuick import QQuickWindow
 from yt_downloader import __version__
 from yt_downloader.infrastructure.runtime import resource_path
 from yt_downloader.services.error_report_service import redact_sensitive
-from yt_downloader.ui.quick_dialogs import DialogBridge
+from yt_downloader.ui.quick_dialogs import DialogBridge, ExitSession
 from yt_downloader.ui.quick_download import DownloadPresenter
 from yt_downloader.ui.quick_toolbox import ToolboxPresenter
 from yt_downloader.ui.quick_browser_companion import BrowserCompanionPresenter
@@ -89,9 +89,10 @@ class MainWindow(ViewState):
         self._notification_timer.setSingleShot(True)
         self._notification_timer.timeout.connect(lambda: self.update(notificationVisible=False))
         self._busy = False
+        self._toolbox_busy = False
         self._update_busy = False
         self._closing_after_cancel = False
-        self._confirming_close = False
+        self._exit_prompt = None
         self.theme = theme or QuickTheme(QGuiApplication.instance())
         self.i18n = Translator(settings.language, self)
         self._recovery_text_source = ''
@@ -391,8 +392,9 @@ class MainWindow(ViewState):
     def hideUpdate(self):
         self.update(updateVisible=False)
 
-    def set_download_busy(self, busy):
-        self._busy = busy
+    def set_download_busy(self, busy, *, toolbox_busy=False):
+        self._toolbox_busy = toolbox_busy
+        self._busy = busy or toolbox_busy
         self._finish_close()
 
     def set_update_busy(self, busy):
@@ -404,20 +406,21 @@ class MainWindow(ViewState):
 
     @Slot()
     def requestClose(self):
-        if self._state['recoveryBusy']:
+        if self._state['recoveryBusy'] or self._closing_after_cancel or self._exit_prompt:
             return
         if not self._busy and not self._update_busy and not self._cover_busy():
             self.update(allowClose=True)
             QTimer.singleShot(0, self.root.close)
             return
-        if self._confirming_close:
-            return
-        self._confirming_close = True
-        self.dialogs.confirm('后台任务仍在进行', '仍有下载、封面或更新任务。你可以继续等待，或取消任务后退出。',
-                             '取消任务并退出', self._close_answer, cancel='继续等待')
+        self._exit_prompt = ExitSession(self.dialogs, self._close_answer, self._paused_exit_count())
+        self._exit_prompt.show()
+
+    def _paused_exit_count(self):
+        other_work = self._toolbox_busy or self._update_busy or self._cover_busy()
+        return 0 if other_work else self.download_page.paused_only_count()
 
     def _close_answer(self, accepted):
-        self._confirming_close = False
+        self._exit_prompt = None
         if accepted:
             self._closing_after_cancel = True
             if self._busy:
@@ -431,7 +434,13 @@ class MainWindow(ViewState):
             self._finish_close()
 
     def _finish_close(self):
-        if not self._busy and not self._update_busy and not self._cover_busy() and self._closing_after_cancel:
+        busy = self._busy or self._update_busy or self._cover_busy()
+        if self._exit_prompt:
+            if busy:
+                self._exit_prompt.set_paused_count(self._paused_exit_count())
+            else:
+                self._exit_prompt.reject()
+        if not busy and self._closing_after_cancel:
             self._closing_after_cancel = False
             self.update(allowClose=True)
             self.root.close()

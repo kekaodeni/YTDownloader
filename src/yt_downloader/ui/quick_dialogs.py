@@ -82,9 +82,9 @@ class DialogSession(ViewState):
     closed = Signal()
     focusRequested = Signal()
 
-    def __init__(self, bridge, *, kind, title, modal=False, **values):
+    def __init__(self, bridge, *, kind, title, modal=False, message='', **values):
         super().__init__(bridge, kind=kind, title=title, open=False, modal=modal,
-                         message='', closeEnabled=True, **values)
+                         message=message, closeEnabled=True, **values)
         self.bridge = bridge
         self._translator = bridge._translator
         self._source_texts = {key: str(value) for key, value in self._state.items()
@@ -130,9 +130,8 @@ class DialogSession(ViewState):
 
 class ConfirmSession(DialogSession):
     def __init__(self, bridge, title, message, accept, callback, cancel, folder_callback, *, removal=False):
-        super().__init__(bridge, kind='confirm', title=title, modal=True,
+        super().__init__(bridge, kind='confirm', title=title, message=message, modal=True,
                          acceptText=accept, cancelText=cancel, hasFolder=folder_callback is not None, removal=removal)
-        self.update(message=message)
         self.callback = callback
         self.folder_callback = folder_callback
         self._resolved = False
@@ -153,6 +152,27 @@ class ConfirmSession(DialogSession):
     def openFolder(self):
         if self.folder_callback:
             self.folder_callback()
+
+
+class ExitSession(ConfirmSession):
+    """Show the consequences of exiting without changing pause/resume state."""
+    def __init__(self, bridge, callback, paused_count):
+        self._paused_count = paused_count
+        super().__init__(bridge, '', '', '', callback, '', None)
+
+    def set_paused_count(self, count):
+        if self._paused_count != count:
+            self._paused_count = count
+            self._refresh_localized()
+
+    def _refresh_localized(self, _locale=None):
+        text = self._translator.text
+        paused = self._paused_count
+        ViewState.update(
+            self, exitPrompt=True, pausedOnly=bool(paused),
+            title=text('shell.close_paused_title', {'count': paused}) if paused else text('shell.close_tasks_title'),
+            message=text('shell.close_paused_body' if paused else 'shell.close_tasks_body'),
+            acceptText=text('shell.cancel_exit'), cancelText=text('shell.stay_open'))
 
 
 class CookieEditorSession(DialogSession):

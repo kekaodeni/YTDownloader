@@ -22,7 +22,26 @@ Item {
     Behavior on reveal {
         NumberAnimation { duration: panel.opened ? motion.sheet : motion.standard; easing.type: motion.easing }
     }
+    // Wait for the collapsed frame to reach the screen. Reopening the
+    // result or navigating away must also release an interrupted submission.
+    property bool waitingForCollapse: false
+    function settleSubmission() {
+        if (!waitingForCollapse) return
+        waitingForCollapse = false
+        download.submissionSettled()
+    }
+    Connections {
+        target: download
+        function onSubmissionStarted() { panel.waitingForCollapse = true }
+        function onSubmissionSettled() { panel.waitingForCollapse = false }
+    }
+    Connections {
+        target: panel.Window.window
+        enabled: panel.waitingForCollapse && !panel.visible
+        function onFrameSwapped() { panel.settleSubmission() }
+    }
     onOpenedChanged: {
+        if (opened) settleSubmission()
         if (!view || !anchorController) return
         wheelController.stop()
         view.cancelFlick()
