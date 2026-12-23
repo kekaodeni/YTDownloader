@@ -11,7 +11,9 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyDescription("Install the optional Icaros thumbnail component")]
 
 internal static class CoverSetup {
-    const string Digest = "18854b445420e7167b5f54696009c9ffbc0e7917da9d9a686eac71ea3c81d47a";
+    // cover_setup._stage_archive converts the authenticated ZIP-LZMA to ZIP-STORE.
+    // Only the exact known output (including every file name and byte) is allowed.
+    const string Digest = "4a63da2122f6e73e290c73ef1bf73e795df4db1eb04677cfd496774fc5df85eb";
     const string Id = "{c5aec3ec-e812-4677-a9a7-4fee1f9aa000}";
     const string ClassKey = @"Software\Classes\CLSID\" + Id;
     const string Block = @"Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Blocked";
@@ -34,7 +36,7 @@ internal static class CoverSetup {
             if (!Path.IsPathRooted(args[1]) || path.StartsWith(@"\\") ||
                 new DriveInfo(Path.GetPathRoot(path)).DriveType != DriveType.Fixed) return 4;
             // Parse exactly the bytes we authenticated, with a strict size cap.
-            var data = new byte[11554104];
+            var data = new byte[35200805];
             using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)) {
                 if (stream.Length != data.Length) return 4;
                 for (int n = 0; n < data.Length;) {
@@ -47,7 +49,11 @@ internal static class CoverSetup {
                 if (BitConverter.ToString(sha.ComputeHash(data)).Replace("-", "").ToLowerInvariant() != Digest) return 4;
             using (var zip = new ZipArchive(new MemoryStream(data, false), ZipArchiveMode.Read)) {
                 if (zip.GetEntry(Provider.Replace('\\', '/')) == null || zip.GetEntry("Licenses/Icaros License.txt") == null) return 4;
-                if (verify) return 0;
+                if (verify) {
+                    foreach (var entry in zip.Entries)
+                        using (var input = entry.Open()) input.CopyTo(Stream.Null);
+                    return 0;
+                }
                 return Install(zip);
             }
         } catch (Exception) { return 8; }

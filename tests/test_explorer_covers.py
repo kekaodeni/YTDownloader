@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import threading
 from types import SimpleNamespace
+import zipfile
 
 import pytest
 
@@ -96,6 +97,33 @@ def test_verified_fixed_download_and_cancel(tmp_path, monkeypatch, case):
         with pytest.raises(setup.SetupError, match=reason):
             setup.download(*args)
     assert calls == [setup.URL, "closed"]
+
+
+def test_stage_lzma_for_windows_installer(tmp_path, monkeypatch):
+    archive = tmp_path / "original.zip"
+    with zipfile.ZipFile(archive, "x", compression=zipfile.ZIP_LZMA) as source:
+        source.mkdir("64-bit/")
+        source.writestr("64-bit/IcarosThumbnailProvider.dll", b"component")
+        source.writestr("Licenses/Icaros License.txt", b"license")
+    monkeypatch.setattr(setup, "SIZE", archive.stat().st_size)
+    monkeypatch.setattr(setup, "SHA256", hashlib.sha256(archive.read_bytes()).hexdigest())
+    event = threading.Event()
+    one, two = tmp_path / "one.zip", tmp_path / "two.zip"
+    setup._stage_archive(archive, one, event)
+    setup._stage_archive(archive, two, event)
+    assert one.read_bytes() == two.read_bytes()
+    with zipfile.ZipFile(one) as staged:
+        assert all(item.compress_type == zipfile.ZIP_STORED for item in staged.infolist())
+        assert {item.filename: staged.read(item) for item in staged.infolist()} == {
+            "64-bit/IcarosThumbnailProvider.dll": b"component", "Licenses/Icaros License.txt": b"license"}
+    event.set()
+    with pytest.raises(setup.SetupError, match="cancelled"):
+        setup._stage_archive(archive, tmp_path / "stop.zip", event)
+    event.clear()
+    archive.write_bytes(b"x" + archive.read_bytes()[1:])
+    with pytest.raises(setup.SetupError, match="integrity"):
+        setup._stage_archive(archive, tmp_path / "bad.zip", event)
+    assert not (tmp_path / "bad.zip").exists()
 
 
 @pytest.mark.parametrize("status,action", [("blocked", "install"), ("missing", "repair"), ("conflict", "install")])

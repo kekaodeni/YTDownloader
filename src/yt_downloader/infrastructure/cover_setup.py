@@ -4,11 +4,13 @@ from __future__ import annotations
 import ctypes
 from ctypes import wintypes as w
 import hashlib
+import io
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import time
+import zipfile
 
 from .explorer_provider import ICAROS_THUMBNAIL, is_blocked
 from .runtime import resource_path
@@ -56,6 +58,25 @@ def download(client, path, event, progress):
         raise SetupError("network") from exc
     if size != SIZE or sha.hexdigest() != SHA256:
         raise SetupError("integrity")
+
+
+def _stage_archive(archive: Path, staged: Path, event):
+    # The official archive uses ZIP-LZMA. Windows .NET Framework cannot extract it.
+    # Authenticate the bytes we actually parse and use lossless, deterministic STORE
+    # entries so the elevated installer can pin the entire result independently.
+    with archive.open("rb") as stream:
+        data = stream.read(SIZE + 1)
+    if len(data) != SIZE or hashlib.sha256(data).hexdigest() != SHA256:
+        raise SetupError("integrity")
+    with zipfile.ZipFile(io.BytesIO(data)) as source, zipfile.ZipFile(staged, "x") as dest:
+        for entry in source.infolist():
+            check_cancel(event)
+            if entry.is_dir():
+                continue
+            item = zipfile.ZipInfo(entry.filename)
+            item.create_system = 0
+            item.external_attr = 0x20
+            dest.writestr(item, source.read(entry))
 
 
 class _ExecuteInfo(ctypes.Structure):
@@ -107,9 +128,11 @@ def install(client, event, progress):
     with tempfile.TemporaryDirectory(prefix="YTDownloader-cover-") as temp:
         archive = Path(temp) / "Icaros.zip"
         download(client, archive, event, progress)
+        staged = Path(temp) / "Icaros-stored.zip"
+        _stage_archive(archive, staged, event)
         check_cancel(event)
         if is_blocked(ICAROS_THUMBNAIL):
             raise SetupError("blocked")
         progress("authorization", 0)
         check_cancel(event)
-        _elevate(helper, archive)
+        _elevate(helper, staged)
