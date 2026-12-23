@@ -1,5 +1,55 @@
 # YTDownloader v0.7.0
 
+v0.7.0 focuses on download management, standalone media tools, selective playlists and browser integration, with improved semantic quality selection, Cookie authentication status and UI consistency.
+
+### New
+
+- **Download Archive / Duplicate Prevention:** identify completed media using its identity and recorded local output. Re-download remains available. Deleting, moving or renaming the file makes the old path inactive when reparsing; removing a History row does not clear the archive.
+- **Thumbnail Downloader / Subtitle Extractor:** save a cover or manual / automatic subtitles without downloading the video.
+- **Windows Notifications:** completion and failure notifications respect foreground/background state, aggregate batch results and can be configured in Settings.
+- **Selective Playlists / Collections:** YouTube playlists and Bilibili seasons, collections and segments provide per-entry thumbnails, titles, duration, downloaded badges, tri-state selection, filtering and batch quality controls.
+- **Browser Companion / Native Messaging:** Chrome, Microsoft Edge and Firefox can send an explicitly selected URL to the desktop app for parsing, including single-instance reuse and cold start. Sending never starts a download automatically.
+
+### Improved
+
+- Completed batch tasks can collapse into a summary; failed tasks keep their retry actions.
+- Portable Extension Distribution includes the Bridge and all three browser resources, with setup, connection checks, repair, removal and a separate installation guide.
+- Reopened dropdowns center the selected item where space allows, clamp at list boundaries and retain keyboard navigation, reduced motion and subtle edge feedback.
+- The installation guide has a fixed title/browser header, independently scrolling steps and fixed footer. Technical details are collapsible; paths wrap and support selection/copying.
+- Refined scrolling and layout across light/dark themes, all ten languages and high DPI settings.
+
+### Fixes / Compatibility
+
+- YouTube quality options aggregate FPS/codec renditions within semantic tiers, prefer a high-FPS representative and retain lower-FPS fallbacks and distinct tiers such as 144p.
+- Bilibili season metadata, reference quality and official per-episode covers remain consistent through parsing, downloading and embedding. Normal/high-bitrate/60-FPS 1080p, 4K, enhanced SDR, HDR and Dolby Vision retain distinct semantics.
+- Missing local outputs invalidate active archive badges. Collection retries preserve their context, and completed batch cards no longer accumulate indefinitely.
+- Cookie Authentication Status consistently distinguishes valid, invalid and unknown evidence; network errors, permission failures and insufficient evidence do not automatically imply expiration.
+- Valid pages without downloadable audio/video receive a specific explanation.
+- SOOP streams missing dimensions can use the existing bounded ffprobe fallback even when the extractor supplies an SDR flag.
+- Fixed browser action feedback, moved-portable-directory handling, Firefox native-host lifecycle, dropdown visibility/wheel jitter and guide spacing/bounds.
+
+### Download / Known Limitations
+
+Extract `YTDownloader-0.7.0-win64.zip` completely and run `YTDownloader.exe`. It includes yt-dlp, Deno, FFmpeg, ffprobe, Qt/PySide, the Updater, Bridge and Chrome/Edge/Firefox extension resources.
+
+Chrome/Edge use Developer mode and Load unpacked. Firefox uses a temporary installation that must be reloaded after restarting; this extension has not been signed/published by Mozilla or a browser store. After moving the portable directory, repair the desktop connection and reload the extension from its new folder.
+
+Only explicitly selected HTTP(S) URLs are sent. Extensions do not access or transmit Cookies, page contents or browsing history. The connection test checks the local Bridge/IPC; Connected requires a real browser message.
+
+The archive checks recorded paths and does not search the disk for renamed/moved files. Site availability depends on network, region, login, account permissions and source policies. Lossless stream-copy section cuts depend on keyframes. Post-processing depends on source metadata and container support.
+
+The ZIP is not Authenticode-signed. Update manifests use the established production Ed25519 trust root.
+
+### This release's validation
+
+- Fresh final-source runs: **1358 full pytest tests** and **549 focused release tests** passed; browser-extension JavaScript tests passed.
+- Native Qt Quick: light/dark, 100% / 125% / 150% / 200% DPI, all ten languages and Reduce Motion; 320 dropdown-positioning cases and 480 installation-guide cases passed, with **0 QML warnings**.
+- Real YouTube, YouTube Playlist, Bilibili, Bilibili season, X and SOOP outputs were checked with ffprobe for audio/video, covers and metadata. The chapter sample retained **15 chapters** in its final MKV. Standalone cover/subtitle tools, real-file archive invalidation and X valid/invalid/no-media states passed.
+- Final formal-package, production-signature, v0.6.0 → v0.7.0 upgrade and rollback results are recorded in the Release asset `release-validation-v0.7.0.json`, uploaded only after the corresponding publication gates pass.
+
+<details>
+<summary><strong>简体中文</strong></summary>
+
 v0.7.0 聚焦下载管理、独立媒体工具箱、播放列表体验及浏览器联动，进一步完善画质识别、Cookie 状态检测和交互一致性。
 
 ## 新功能
@@ -50,57 +100,5 @@ Windows ZIP 未使用 Authenticode 代码签名，可能显示“未知发布者
 - 实际 Qt Quick：Light / Dark、100% / 125% / 150% / 200% DPI、十种语言和 Reduce Motion；320 次下拉框定位与 480 组安装指南检查通过，QML warnings **0**。
 - 实际下载并用 ffprobe 检查 YouTube、YouTube Playlist、Bilibili、Bilibili 番剧、X 和 SOOP 成品的音视频、封面及 metadata；章节样本的最终 MKV 保留 **15 个章节**。独立封面、字幕提取、真实文件归档失效检查及 X 有效 / 失效 / 无媒体状态通过。
 - 正式冻结包、生产签名、v0.6.0 → v0.7.0 更新与回滚的最终结果见 Release 附件 `release-validation-v0.7.0.json`；该报告仅在对应发布门禁通过后上传。
-
-<details>
-<summary>English release notes</summary>
-
-## YTDownloader v0.7.0
-
-v0.7.0 focuses on download management, standalone media tools, selective playlists and browser integration, with improved semantic quality selection, Cookie authentication status and UI consistency.
-
-### New
-
-- **Download Archive / Duplicate Prevention:** identify completed media using its identity and recorded local output. Re-download remains available. Deleting, moving or renaming the file makes the old path inactive when reparsing; removing a History row does not clear the archive.
-- **Thumbnail Downloader / Subtitle Extractor:** save a cover or manual / automatic subtitles without downloading the video.
-- **Windows Notifications:** completion and failure notifications respect foreground/background state, aggregate batch results and can be configured in Settings.
-- **Selective Playlists / Collections:** YouTube playlists and Bilibili seasons, collections and segments provide per-entry thumbnails, titles, duration, downloaded badges, tri-state selection, filtering and batch quality controls.
-- **Browser Companion / Native Messaging:** Chrome, Microsoft Edge and Firefox can send an explicitly selected URL to the desktop app for parsing, including single-instance reuse and cold start. Sending never starts a download automatically.
-
-### Improved
-
-- Completed batch tasks can collapse into a summary; failed tasks keep their retry actions.
-- Portable Extension Distribution includes the Bridge and all three browser resources, with setup, connection checks, repair, removal and a separate installation guide.
-- Reopened dropdowns center the selected item where space allows, clamp at list boundaries and retain keyboard navigation, reduced motion and subtle edge feedback.
-- The installation guide has a fixed title/browser header, independently scrolling steps and fixed footer. Technical details are collapsible; paths wrap and support selection/copying.
-- Refined scrolling and layout across light/dark themes, all ten languages and high DPI settings.
-
-### Fixes / Compatibility
-
-- YouTube quality options aggregate FPS/codec renditions within semantic tiers, prefer a high-FPS representative and retain lower-FPS fallbacks and distinct tiers such as 144p.
-- Bilibili season metadata, reference quality and official per-episode covers remain consistent through parsing, downloading and embedding. Normal/high-bitrate/60-FPS 1080p, 4K, enhanced SDR, HDR and Dolby Vision retain distinct semantics.
-- Missing local outputs invalidate active archive badges. Collection retries preserve their context, and completed batch cards no longer accumulate indefinitely.
-- Cookie Authentication Status consistently distinguishes valid, invalid and unknown evidence; network errors, permission failures and insufficient evidence do not automatically imply expiration.
-- Valid pages without downloadable audio/video receive a specific explanation.
-- SOOP streams missing dimensions can use the existing bounded ffprobe fallback even when the extractor supplies an SDR flag.
-- Fixed browser action feedback, moved-portable-directory handling, Firefox native-host lifecycle, dropdown visibility/wheel jitter and guide spacing/bounds.
-
-### Download / Known Limitations
-
-Extract `YTDownloader-0.7.0-win64.zip` completely and run `YTDownloader.exe`. It includes yt-dlp, Deno, FFmpeg, ffprobe, Qt/PySide, the Updater, Bridge and Chrome/Edge/Firefox extension resources.
-
-Chrome/Edge use Developer mode and Load unpacked. Firefox uses a temporary installation that must be reloaded after restarting; this extension has not been signed/published by Mozilla or a browser store. After moving the portable directory, repair the desktop connection and reload the extension from its new folder.
-
-Only explicitly selected HTTP(S) URLs are sent. Extensions do not access or transmit Cookies, page contents or browsing history. The connection test checks the local Bridge/IPC; Connected requires a real browser message.
-
-The archive checks recorded paths and does not search the disk for renamed/moved files. Site availability depends on network, region, login, account permissions and source policies. Lossless stream-copy section cuts depend on keyframes. Post-processing depends on source metadata and container support.
-
-The ZIP is not Authenticode-signed. Update manifests use the established production Ed25519 trust root.
-
-### This release's validation
-
-- Fresh final-source runs: **1358 full pytest tests** and **549 focused release tests** passed; browser-extension JavaScript tests passed.
-- Native Qt Quick: light/dark, 100% / 125% / 150% / 200% DPI, all ten languages and Reduce Motion; 320 dropdown-positioning cases and 480 installation-guide cases passed, with **0 QML warnings**.
-- Real YouTube, YouTube Playlist, Bilibili, Bilibili season, X and SOOP outputs were checked with ffprobe for audio/video, covers and metadata. The chapter sample retained **15 chapters** in its final MKV. Standalone cover/subtitle tools, real-file archive invalidation and X valid/invalid/no-media states passed.
-- Final formal-package, production-signature, v0.6.0 → v0.7.0 upgrade and rollback results are recorded in the Release asset `release-validation-v0.7.0.json`, uploaded only after the corresponding publication gates pass.
 
 </details>

@@ -2,11 +2,11 @@
 
 <img src="assets/app-icon.png" alt="YTDownloader" align="right" width="72">
 
-[![English](docs/images/lang-en.svg)](README.md)
+**在 Windows 11 上下载视频、音频、封面和字幕。**
 
-在 Windows 11 上下载视频、音频、封面和字幕。粘贴链接即可预览可用画质，挑选剧集或保存视频片段。YTDownloader 集成 [yt-dlp](https://github.com/yt-dlp/yt-dlp) 和 FFmpeg，支持深浅色主题及十种界面语言。
+**[下载 Windows x64 版 · v0.8.0](https://github.com/kekaodeni/YTDownloader/releases/download/v0.8.0/YTDownloader-0.8.0-win64.zip)** · [English](README.md) · [版本说明与校验文件](https://github.com/kekaodeni/YTDownloader/releases/tag/v0.8.0) · [所有版本](https://github.com/kekaodeni/YTDownloader/releases)
 
-**[下载 Windows x64 版 · v0.8.0](https://github.com/kekaodeni/YTDownloader/releases/download/v0.8.0/YTDownloader-0.8.0-win64.zip)** · [版本说明与校验文件](https://github.com/kekaodeni/YTDownloader/releases/tag/v0.8.0) · [所有版本](https://github.com/kekaodeni/YTDownloader/releases)
+粘贴链接即可预览可用画质，挑选剧集或保存视频片段。YTDownloader 集成 [yt-dlp](https://github.com/yt-dlp/yt-dlp) 和 FFmpeg，支持深浅色主题及十种界面语言。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/v0.8.0-zh-CN-dark.png">

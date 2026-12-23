@@ -16,7 +16,7 @@ Download [YTDownloader-0.8.0-win64.zip](https://github.com/kekaodeni/YTDownloade
 The ZIP includes yt-dlp, Deno and FFmpeg. Icaros is optional. The app verifies signed update manifests. Windows may show an unknown publisher prompt because the executables do not carry an Authenticode signature.
 
 <details>
-<summary>简体中文 · 点击展开</summary>
+<summary><strong>简体中文</strong></summary>
 
 ## v0.8.0 更新内容
 

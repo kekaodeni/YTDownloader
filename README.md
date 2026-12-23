@@ -2,11 +2,11 @@
 
 <img src="assets/app-icon.png" alt="YTDownloader" align="right" width="72">
 
-[![简体中文](docs/images/lang-zh.svg)](README.zh-CN.md)
+**Download videos, audio, covers and subtitles on Windows 11.**
 
-Download videos, audio, covers and subtitles on Windows 11. Preview the available formats, pick individual episodes or save a clip. YTDownloader brings [yt-dlp](https://github.com/yt-dlp/yt-dlp) and FFmpeg together in a desktop app with light and dark themes and ten interface languages.
+**[Download for Windows x64 · v0.8.0](https://github.com/kekaodeni/YTDownloader/releases/download/v0.8.0/YTDownloader-0.8.0-win64.zip)** · [简体中文](README.zh-CN.md) · [Release notes and checksums](https://github.com/kekaodeni/YTDownloader/releases/tag/v0.8.0) · [All releases](https://github.com/kekaodeni/YTDownloader/releases)
 
-**[Download for Windows x64 · v0.8.0](https://github.com/kekaodeni/YTDownloader/releases/download/v0.8.0/YTDownloader-0.8.0-win64.zip)** · [Release notes and checksums](https://github.com/kekaodeni/YTDownloader/releases/tag/v0.8.0) · [All releases](https://github.com/kekaodeni/YTDownloader/releases)
+Preview the available formats, pick individual episodes or save a clip. YTDownloader brings [yt-dlp](https://github.com/yt-dlp/yt-dlp) and FFmpeg together in a desktop app with light and dark themes and ten interface languages.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/v0.8.0-en-US-dark.png">

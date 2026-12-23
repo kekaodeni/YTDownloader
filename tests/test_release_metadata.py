@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import re
 import tomllib
 
 from yt_downloader import __version__
@@ -50,6 +51,29 @@ def test_readme_uses_stable_product_name() -> None:
     assert (project_root / "README.md").read_text(encoding="utf-8").startswith(
         "# YTDownloader\n"
     )
+
+
+def test_readme_language_links_share_the_download_row() -> None:
+    root = Path(__file__).resolve().parents[1]
+    for page, link in [('README.md', '[简体中文](README.zh-CN.md)'), ('README.zh-CN.md', '[English](README.md)')]:
+        text = (root / page).read_text(encoding='utf-8')
+        row = next(line for line in text.splitlines() if '/releases/download/' in line)
+        assert f' · {link} · ' in row, page
+
+
+def test_bilingual_release_notes_keep_chinese_in_one_closed_section() -> None:
+    docs = Path(__file__).resolve().parents[1] / 'docs'
+    fold = '<details>\n<summary><strong>简体中文</strong></summary>'
+    han = re.compile(r'[\u3400-\u9fff]')
+    for path in docs.glob('release-notes-v*.md'):
+        # Separate per-language files are inputs for older signed update manifests.
+        if path.stem.endswith(('-zh', '-en')):
+            continue
+        text = path.read_text(encoding='utf-8').strip()
+        english, marker, chinese = text.partition(fold)
+        assert marker and text.count('<details') == text.count('</details>') == 1, path
+        assert english.strip() and not han.search(english), path
+        assert han.search(chinese) and chinese.endswith('</details>'), path
 
 
 def test_frozen_browser_resources_exclude_development_tests() -> None:

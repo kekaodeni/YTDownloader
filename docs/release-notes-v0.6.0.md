@@ -1,5 +1,55 @@
 # YTDownloader v0.6.0
 
+v0.6.0 is a major feature and UX update focused on playlists and collections, localization, clipping, media post-processing, Cookie status and download reliability.
+
+### New
+
+- 10 interface languages with live switching: Simplified Chinese, Traditional Chinese, English, Japanese, Korean, Russian, Spanish, Portuguese, Vietnamese and Thai.
+- YouTube Playlists and Bilibili collections / segmented videos, with batch selection, shared quality policies, independent tasks and thumbnails.
+- Video section downloads with `MM:SS` / `HH:MM:SS` time input.
+- Advanced options for thumbnail embedding, media metadata, chapters, remuxing and SponsorBlock markers.
+- Download Profiles / presets for automatic recommendations, highest quality and custom settings.
+- Cookie login-state detection for valid, expired and unknown states.
+- Actionable error categories and recovery actions such as re-parsing, Cookie management and retry.
+
+### Improved
+
+- Redesigned Settings with categories for downloads, accounts and Cookies, network, appearance, updates, and diagnostics.
+- Unified navigation, disclosure, toggle, scrollbar and page-transition animations, with a reduced-motion option.
+- Improved History management with row selection, tri-state select-all, batch deletion and selection-aware context menus.
+- Playlist / Collection items now use standard download task cards with the same pause, resume, cancel and delete actions as regular downloads.
+- Improved task speed, progress and thumbnail display; section downloads also report normal task progress.
+- Correct Bilibili quality semantics for 4K, HDR, Dolby Vision, high-bitrate 1080p, 1080p 60 FPS and standard 1080p.
+- Added a time-bounded ffprobe fallback when media streams lack required dimensions.
+- Improved SOOP / AfreecaTV `/catch`, Douyin selection-page and Huya VOD compatibility.
+- Download Profiles no longer affect original metadata or format enumeration; improved YouTube and Bilibili Cookie, proxy and login-state propagation.
+
+### Fixed
+
+- Section-download progress, speed, proxy propagation and pause / resume behavior.
+- Advanced Options flicker, switch jumps and scroll-position changes in the empty-task state.
+- Missing Playlist / Collection child thumbnails.
+- History selection outlines, context-menu batch deletion and stray focus marks.
+- Language-popup edge scrolling and overscroll feedback.
+- Cover, metadata and chapter preservation in final MKV files.
+- YouTube metadata and chapters now follow the selected interface language.
+- Missing translation resources and runtime dependencies in frozen packages.
+
+### Download and notes
+
+Download [YTDownloader-0.6.0-win64.zip](https://github.com/kekaodeni/YTDownloader/releases/download/v0.6.0/YTDownloader-0.6.0-win64.zip), extract it and run `YTDownloader.exe`.
+
+The portable package includes yt-dlp, Deno, FFmpeg, ffprobe, Qt and PySide. Section downloads use lossless stream-copy, so exact cut points may depend on source keyframes. Availability may vary by network, region, login state and account permissions; use your own valid Cookies when needed.
+
+The Windows ZIP is not Authenticode-signed, so Windows may show an unknown-publisher warning. Update manifests are protected by Ed25519 signature verification.
+
+### Verification
+
+Real downloads were verified for YouTube, YouTube Playlists, Bilibili, Bilibili Collections and SOOP. ffprobe verified cover art, metadata and Chinese chapters in the final MKV. Light / Dark themes, 100% / 125% / 150% / 200% DPI, localization and the full automated regression suite were also verified.
+
+<details>
+<summary><strong>简体中文</strong></summary>
+
 v0.6.0 是一次较大的功能与交互更新，重点完善播放列表 / 合集下载、多语言、片段下载、媒体后处理、Cookie 状态检测以及整体 UI 与交互体验。
 
 ## 新功能
@@ -51,59 +101,5 @@ Windows ZIP **未使用 Authenticode 代码签名**，系统可能显示“未�
 ## 验证
 
 v0.6.0 已完成真实 YouTube、YouTube Playlist、Bilibili、Bilibili Collection 和 SOOP 下载验证。最终 MKV 的封面、metadata 与中文章节已使用 ffprobe 检查；Light / Dark、100% / 125% / 150% / 200% DPI、多语言和完整自动化回归均已验证。
-
----
-
-<details>
-<summary>English release notes</summary>
-
-## YTDownloader v0.6.0
-
-v0.6.0 is a major feature and UX update focused on playlists and collections, localization, clipping, media post-processing, Cookie status and download reliability.
-
-### New
-
-- 10 interface languages with live switching: Simplified Chinese, Traditional Chinese, English, Japanese, Korean, Russian, Spanish, Portuguese, Vietnamese and Thai.
-- YouTube Playlists and Bilibili collections / segmented videos, with batch selection, shared quality policies, independent tasks and thumbnails.
-- Video section downloads with `MM:SS` / `HH:MM:SS` time input.
-- Advanced options for thumbnail embedding, media metadata, chapters, remuxing and SponsorBlock markers.
-- Download Profiles / presets for automatic recommendations, highest quality and custom settings.
-- Cookie login-state detection for valid, expired and unknown states.
-- Actionable error categories and recovery actions such as re-parsing, Cookie management and retry.
-
-### Improved
-
-- Redesigned Settings with categories for downloads, accounts and Cookies, network, appearance, updates, and diagnostics.
-- Unified navigation, disclosure, toggle, scrollbar and page-transition animations, with a reduced-motion option.
-- Improved History management with row selection, tri-state select-all, batch deletion and selection-aware context menus.
-- Playlist / Collection items now use standard download task cards with the same pause, resume, cancel and delete actions as regular downloads.
-- Improved task speed, progress and thumbnail display; section downloads also report normal task progress.
-- Correct Bilibili quality semantics for 4K, HDR, Dolby Vision, high-bitrate 1080p, 1080p 60 FPS and standard 1080p.
-- Added a time-bounded ffprobe fallback when media streams lack required dimensions.
-- Improved SOOP / AfreecaTV `/catch`, Douyin selection-page and Huya VOD compatibility.
-- Download Profiles no longer affect original metadata or format enumeration; improved YouTube and Bilibili Cookie, proxy and login-state propagation.
-
-### Fixed
-
-- Section-download progress, speed, proxy propagation and pause / resume behavior.
-- Advanced Options flicker, switch jumps and scroll-position changes in the empty-task state.
-- Missing Playlist / Collection child thumbnails.
-- History selection outlines, context-menu batch deletion and stray focus marks.
-- Language-popup edge scrolling and overscroll feedback.
-- Cover, metadata and chapter preservation in final MKV files.
-- YouTube metadata and chapters now follow the selected interface language.
-- Missing translation resources and runtime dependencies in frozen packages.
-
-### Download and notes
-
-Download [YTDownloader-0.6.0-win64.zip](https://github.com/kekaodeni/YTDownloader/releases/download/v0.6.0/YTDownloader-0.6.0-win64.zip), extract it and run `YTDownloader.exe`.
-
-The portable package includes yt-dlp, Deno, FFmpeg, ffprobe, Qt and PySide. Section downloads use lossless stream-copy, so exact cut points may depend on source keyframes. Availability may vary by network, region, login state and account permissions; use your own valid Cookies when needed.
-
-The Windows ZIP is not Authenticode-signed, so Windows may show an unknown-publisher warning. Update manifests are protected by Ed25519 signature verification.
-
-### Verification
-
-Real downloads were verified for YouTube, YouTube Playlists, Bilibili, Bilibili Collections and SOOP. ffprobe verified cover art, metadata and Chinese chapters in the final MKV. Light / Dark themes, 100% / 125% / 150% / 200% DPI, localization and the full automated regression suite were also verified.
 
 </details>
