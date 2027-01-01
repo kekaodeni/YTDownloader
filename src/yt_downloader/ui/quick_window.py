@@ -4,10 +4,11 @@ from __future__ import annotations
 import logging
 import os
 import sys
+from functools import cache
 from pathlib import Path
 
 import PySide6
-from PySide6.QtCore import QCoreApplication, QEvent, QObject, Property, Qt, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import QCoreApplication, QEvent, QObject, Property, QResource, Qt, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QColor, QDesktopServices, QGuiApplication, QIcon, QPainter, QWheelEvent
 from PySide6.QtQml import QQmlApplicationEngine, QQmlComponent, QJSValue
 from PySide6.QtQuickControls2 import QQuickStyle
@@ -30,6 +31,17 @@ from yt_downloader.ui.quick_cookies import CookiePresenter
 from yt_downloader.ui.localization import Translator
 
 PROJECT_URL = 'https://github.com/kekaodeni/YTDownloader'
+
+
+@cache
+def _icon_base() -> QUrl:
+    # Keep one resource registration for the lifetime of the Qt process.
+    # Recoloring the same SVG on every button should not reopen files.
+    bundle = resource_path('assets', 'ui-icons.rcc')
+    if bundle.is_file() and QResource.registerResource(str(bundle)):
+        return QUrl('qrc:/yt-downloader/icons/')
+    return QUrl.fromLocalFile(str(resource_path('assets', 'icons')) + '/')
+
 
 def _colorref(color: str) -> int:
     rgb = QColor(color)
@@ -118,6 +130,7 @@ class MainWindow(ViewState):
         from yt_downloader.ui.engine_update import EngineUpdateService
         self.engines = EngineUpdateService(self)
         self.settings_page.language_changed.connect(self.i18n.setLanguage)
+        self.settings_page.theme_preview_requested.connect(self.theme.set_mode)
         self.settings_page.changed.connect(self._sync_motion)
         self.cookies.editor_requested.connect(self._open_cookie_editor)
         self.cookies.profiles_changed.connect(self._sync_cookie_state)
@@ -142,6 +155,7 @@ class MainWindow(ViewState):
                             ('coverSupport', self.cover_support),
                             ('history', self.history_page), ('engines', self.engines), ('settings', self.settings_page), ('dialogs', self.dialogs), ('cookies', self.cookies), ('i18n', self._catalog)):
             context.setContextProperty(name, value)
+        context.setContextProperty('iconsBase', _icon_base())
         context.setContextProperty('assetsBase', QUrl.fromLocalFile(str(resource_path('assets')) + '/'))
         motion_component = QQmlComponent(self.engine, QUrl.fromLocalFile(str(Path(__file__).parent / 'qml' / 'MotionTokens.qml')))
         self.motion = motion_component.create(context)

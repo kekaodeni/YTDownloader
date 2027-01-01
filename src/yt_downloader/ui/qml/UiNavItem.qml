@@ -8,30 +8,31 @@ UiButton {
     property bool secondary: false
     property string iconName: ""
     property bool filledIcon: false
-    property color foreground: !enabled ? theme.state.disabled : selected ? theme.state.accent : theme.state.text
+    property color foreground: !enabled ? uiColors.disabled : selected ? uiColors.accent : uiColors.secondary
     Behavior on foreground { ColorAnimation { duration: motion.micro } }
     appearance: "nav"
     hint: compact || label.truncated ? text : ""
-    leftPadding: compact ? 14 : 12
+    leftPadding: compact ? 14 : secondary ? 12 : 15
     rightPadding: 12
+    font.pointSize: secondary ? theme.fontSize("Button") : 11.25
     implicitHeight: secondary ? Math.max(38, label.implicitHeight + 12) : 44
     Accessible.role: Accessible.PageTab
     Accessible.selected: selected
     background: Rectangle {
         radius: 10
         // Press feedback comes from UiButton's existing scale, not darkening.
-        color: navButton.selected ? "transparent" : theme.state.navHover
+        color: navButton.selected ? "transparent" : uiColors.navHover
         opacity: (!navButton.selected && navButton.hovered) || navButton.visualFocus ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: motion.micro } }
         border.width: navButton.visualFocus ? 2 : 0
-        border.color: theme.state.accent
+        border.color: uiColors.accent
     }
     contentItem: RowLayout {
-        spacing: 12
+        spacing: navButton.secondary ? 12 : 14
         ToolButton {
             Layout.preferredWidth: 20; Layout.preferredHeight: 20
             padding: 0; enabled: false; Accessible.ignored: true
-            icon.source: assetsBase + "icons/" + navButton.iconName + (navButton.selected && navButton.filledIcon ? "_filled.svg" : "_regular.svg")
+            icon.source: iconsBase + navButton.iconName + (navButton.selected && navButton.filledIcon ? "_filled.svg" : "_regular.svg")
             icon.width: 20; icon.height: 20; icon.color: navButton.foreground
             background: null
         }

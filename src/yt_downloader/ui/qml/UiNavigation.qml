@@ -38,7 +38,7 @@ FocusScope {
     }
     Column {
         id: column
-        width: parent.width; spacing: root.secondary ? 4 : 5
+        width: parent.width; spacing: root.secondary ? 4 : 9
         Repeater {
             id: items
             model: root.model

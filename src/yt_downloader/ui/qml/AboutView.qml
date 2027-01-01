@@ -19,7 +19,7 @@ ColumnLayout {
                 objectName: "aboutUpdateAction"
                 text: shell.state.updateChecking ? i18n.messages["update.checking"]
                     : about.failed ? i18n.messages["action.retry"] : shell.state.updateAction
-                icon.source: about.failed ? assetsBase + "icons/retry_regular.svg" : ""
+                icon.source: about.failed ? iconsBase + "retry_regular.svg" : ""
                 icon.width: 16; icon.height: 16
                 implicitWidth: Math.max(100, implicitContentWidth + leftPadding + rightPadding)
                 enabled: !shell.state.updateChecking
@@ -31,7 +31,7 @@ ColumnLayout {
         Rectangle {
             Layout.fillWidth: true; implicitHeight: 3
             color: "transparent"
-            Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 1; color: theme.state.stroke }
+            Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 1; color: uiColors.stroke }
             UiFlowLine { anchors.fill: parent; busy: shell.state.updateChecking }
         }
         SettingRow {
@@ -51,22 +51,22 @@ ColumnLayout {
             UiButton {
                 objectName: "aboutProject"
                 text: i18n.messages["about.project"]; spacing: 10
-                icon.source: assetsBase + "icons/link_regular.svg"
+                icon.source: iconsBase + "link_regular.svg"
                 onClicked: shell.openProject()
             }
         }
         UiText {
             Layout.fillWidth: true; visible: text.length > 0
-            text: shell.state.projectError; role: "Caption"; color: theme.state.danger; wrapMode: Text.WrapAnywhere
+            text: shell.state.projectError; role: "Caption"; color: uiColors.danger; wrapMode: Text.WrapAnywhere
         }
         UiButton {
             visible: shell.state.projectError.length > 0
             text: i18n.messages["about.copy_address"]; onClicked: shell.copyProject()
         }
-        Rectangle { Layout.fillWidth: true; Layout.topMargin: 6; Layout.bottomMargin: 6; implicitHeight: 1; color: theme.state.stroke }
+        Rectangle { Layout.fillWidth: true; Layout.topMargin: 6; Layout.bottomMargin: 6; implicitHeight: 1; color: uiColors.stroke }
         UiText {
             Layout.fillWidth: true; text: i18n.messages["about.disclaimer"]
-            role: "Secondary"; color: theme.state.secondary; wrapMode: Text.Wrap
+            role: "Secondary"; color: uiColors.secondary; wrapMode: Text.Wrap
         }
     }
 }

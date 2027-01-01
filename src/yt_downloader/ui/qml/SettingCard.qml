@@ -5,7 +5,7 @@ UiCard {
     id: card
     default property alias contents: content.data
     property string title: ""
-    property int verticalPadding: 16
+    property int verticalPadding: width >= 630 ? 19 : 16
     property alias spacing: content.spacing
     property bool expanded: true
     property real reveal: expanded ? 1 : 0
@@ -20,7 +20,7 @@ UiCard {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        anchors.leftMargin: 16; anchors.rightMargin: 16
+        anchors.leftMargin: card.width >= 630 ? 20 : 16; anchors.rightMargin: anchors.leftMargin
         anchors.topMargin: card.verticalPadding
         spacing: 8
         UiText { Layout.fillWidth: true; visible: card.title.length > 0; text: card.title; role: "SectionTitle"; wrapMode: Text.Wrap }

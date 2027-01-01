@@ -9,7 +9,7 @@ import threading
 import time
 from typing import Protocol
 
-from PySide6.QtCore import QObject, QThread, QTimer, Signal, Slot
+from PySide6.QtCore import QObject, QThread, QThreadPool, QTimer, Signal, Slot
 
 from yt_downloader.core.errors import (
     AppError,
@@ -110,6 +110,47 @@ class _DownloadWorker(QObject):
             self.finished.emit()
 
 
+class _BatchAdmission(QObject):
+    """Keep the queue busy during durable preparation, including late cancellation."""
+
+    def __init__(self, queue, batch_id, prepare, deliver):
+        super().__init__(queue)
+        from yt_downloader.workers.function_worker import FunctionWorker
+
+        self.queue = queue
+        self.batch_id = batch_id
+        self.cancelled = threading.Event()
+        self.deliver = deliver
+        self.worker = FunctionWorker(prepare, self.cancelled)
+        self.worker.signals.result.connect(self._ready)
+        self.worker.signals.error.connect(self._failed)
+        self.worker.signals.cancelled.connect(self._cancelled)
+
+    @Slot(object)
+    def _ready(self, result):
+        self._finish(result, None)
+
+    @Slot(object)
+    def _failed(self, error):
+        self._finish((), error)
+
+    @Slot()
+    def _cancelled(self):
+        self._finish((), None)
+
+    def _finish(self, result, error):
+        # These slots always execute in the queue's thread. Keep the admission
+        # alive through delivery so closing/restarting cannot slip between the
+        # database commit and the first visible task.
+        try:
+            self.deliver(result, error, self.cancelled.is_set())
+        finally:
+            self.queue._preparing.pop(self.batch_id, None)
+            if not self.queue.is_busy:
+                self.queue.busy_changed.emit(False)
+            self.deleteLater()
+
+
 class DownloadQueueController(QObject):
     """One global capacity limit shared by single downloads and all batches."""
     task_queued = Signal(object)
@@ -130,6 +171,7 @@ class DownloadQueueController(QObject):
             raise ValueError('Download concurrency must be 1–4')
         self._service = service
         self._pending = deque()
+        self._preparing: dict[str, _BatchAdmission] = {}
         self._active = {}
         self._paused_tasks = {}
         self.max_concurrent = max_concurrent
@@ -154,7 +196,7 @@ class DownloadQueueController(QObject):
 
     @property
     def is_busy(self):
-        return bool(self._active or self._pending or self._paused_tasks)
+        return bool(self._preparing or self._active or self._pending or self._paused_tasks)
 
     @property
     def active_task_id(self):
@@ -180,16 +222,36 @@ class DownloadQueueController(QObject):
         self.max_concurrent = value
         self._start_next()
 
-    @Slot(object)
-    def enqueue(self, request):
-        if self.task_position(request.task_id):
+    def prepare_batch(self, batch_id, prepare, deliver):
+        if batch_id in self._preparing:
+            raise ValueError('Batch is already being prepared')
+        was_busy = self.is_busy
+        job = _BatchAdmission(self, batch_id, prepare, deliver)
+        self._preparing[batch_id] = job
+        if not was_busy:
+            self.busy_changed.emit(True)
+        QThreadPool.globalInstance().start(job.worker)
+
+    def enqueue_many(self, requests):
+        requests = tuple(requests)
+        if not requests:
+            return
+        ids = {request.task_id for request in requests}
+        if (len(ids) != len(requests) or not ids.isdisjoint(self._active)
+                or not ids.isdisjoint(self._paused_tasks)
+                or any(request.task_id in ids for request in self._pending)):
             raise ValueError('Task is already queued')
         was_busy = self.is_busy
-        self._pending.append(request)
-        self.task_queued.emit(request)
+        self._pending.extend(requests)
+        for request in requests:
+            self.task_queued.emit(request)
         if not was_busy:
             self.busy_changed.emit(True)
         self._start_next()
+
+    @Slot(object)
+    def enqueue(self, request):
+        self.enqueue_many((request,))
 
     def pause(self, batch_id=''):
         self._paused.add(batch_id)
@@ -250,6 +312,9 @@ class DownloadQueueController(QObject):
         return False
 
     def cancel_all(self, batch_id=None):
+        for batch, job in self._preparing.items():
+            if batch_id is None or batch_id == batch:
+                job.cancelled.set()
         requests = [*self._pending, *(item[0] for item in self._active.values()), *self._paused_tasks.values()]
         for request in requests:
             if batch_id is None or getattr(request, 'batch_id', '') == batch_id:

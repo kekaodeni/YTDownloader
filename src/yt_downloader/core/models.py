@@ -78,6 +78,7 @@ class MediaMode(StrEnum):
     VIDEO_AUDIO = "video_audio"
     VIDEO_ONLY = "video_only"
     AUDIO_ONLY = "audio_only"
+    IMAGE = "image"
 
 
 class CollectionQualityMode(StrEnum):
@@ -258,6 +259,9 @@ class ResolvedMedia:
     # Collection row identity survives a child's independent native extraction.
     canonical_thumbnail_url: str = ''
     collection_thumbnail_url: str = ''
+    douyin_player_cookie_applied: bool = False
+    douyin_player_fallback: str = ''
+    image_count: int = 0
 
     @property
     def is_collection(self) -> bool:

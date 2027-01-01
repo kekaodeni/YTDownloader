@@ -19,7 +19,7 @@ Item {
     HoverHandler { id: hover }
     Rectangle {
         anchors.fill: parent; anchors.leftMargin: -8; anchors.rightMargin: -8
-        color: theme.state.subtle; radius: 7
+        color: uiColors.subtle; radius: 7
         opacity: hover.hovered ? .55 : 0
         Behavior on opacity { NumberAnimation { duration: motion.micro } }
     }
@@ -29,10 +29,10 @@ Item {
         Rectangle {
             visible: row.cookie
             implicitWidth: 36; implicitHeight: 36; radius: 9
-            color: theme.state.subtle
+            color: uiColors.subtle
             UiText {
                 anchors.centerIn: parent
-                role: "CardTitle"; color: theme.state.secondary
+                role: "CardTitle"; color: uiColors.secondary
                 // Local initials avoid making any network requests for site icons.
                 text: Array.from(row.profile.name.trim())[0]?.toUpperCase() || "•"
                 Accessible.ignored: true
@@ -49,7 +49,7 @@ Item {
                 Layout.fillWidth: true; Layout.minimumWidth: 0
                 visible: text.length > 0
                 text: row.showSource ? row.profile.domain : row.profile.summary
-                role: "Secondary"; color: theme.state.secondary; wrapMode: Text.Wrap
+                role: "Secondary"; color: uiColors.secondary; wrapMode: Text.Wrap
             }
         }
         RowLayout {
@@ -59,7 +59,7 @@ Item {
             UiGlyph { name: row.profile.source === "file" ? "folder" : "browser"; size: 16 }
             UiText {
                 Layout.fillWidth: true; Layout.minimumWidth: 0
-                text: row.sourceLabel; role: "Secondary"; color: theme.state.secondary; wrapMode: Text.Wrap
+                text: row.sourceLabel; role: "Secondary"; color: uiColors.secondary; wrapMode: Text.Wrap
             }
         }
         RowLayout {
@@ -74,7 +74,7 @@ Item {
                 text: actions.compact ? "" : i18n.messages["common.edit"]
                 hint: i18n.messages["common.edit"] + " · " + row.profile.name
                 ToolTip.visible: actions.compact && hovered
-                icon.source: assetsBase + "icons/edit_regular.svg"
+                icon.source: iconsBase + "edit_regular.svg"
                 icon.width: 17; icon.height: 17
                 implicitHeight: 36; leftPadding: 10; rightPadding: 10
                 Accessible.name: hint
@@ -95,6 +95,6 @@ Item {
     Rectangle {
         visible: row.separator; height: 1; anchors.left: parent.left
         anchors.leftMargin: row.cookie ? 48 : 0
-        anchors.right: parent.right; anchors.bottom: parent.bottom; color: theme.state.stroke
+        anchors.right: parent.right; anchors.bottom: parent.bottom; color: uiColors.stroke
     }
 }

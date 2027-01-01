@@ -20,7 +20,7 @@ from yt_downloader.services.media_metadata import resolve_metadata
 from yt_downloader.services.media_errors import classify_auth_metadata_error, classify_no_media_evidence
 from yt_downloader.core.models import ResolvedMedia, AuthState
 from yt_downloader.services.auth_state import detect_auth_state
-from yt_downloader.core.url import InvalidMediaUrl, normalize_media_url
+from yt_downloader.core.url import InvalidMediaUrl, is_douyin_feed, normalize_media_url
 from yt_downloader.infrastructure.runtime import find_tool
 from yt_downloader.services.error_report_service import redact_sensitive
 from yt_downloader.services.network_policy import NetworkPolicy
@@ -65,6 +65,16 @@ class _MetadataYoutubeDL(ReadOnlyCookieYoutubeDL):
     """Keep confirmed no-media children without suppressing other native errors."""
 
     def process_ie_result(self, ie_result, download=True, extra_info=None):
+        if not download and isinstance(ie_result, Mapping):
+            # GenericIE follows v.douyin.com after the original input has
+            # already been normalized. Handle the redirected /note/ here too.
+            if ie_result.get('_type') == 'url' and str(ie_result.get('url')).startswith(
+                    ('https://www.douyin.com/note/', 'https://douyin.com/note/',
+                     'https://www.iesdouyin.com/share/note/')):
+                ie_result = dict(ie_result, url=normalize_media_url(ie_result['url']))
+            if ie_result.get('extractor_key') == 'Douyin' and ie_result.get('_app_douyin_images'):
+                # Never send a photo through yt-dlp's video format selection.
+                return ie_result
         try:
             return super().process_ie_result(ie_result, download=download, extra_info=extra_info)
         except DownloadError as error:
@@ -125,6 +135,9 @@ class MediaResolver:
             raise AppError("invalid_url", str(exc), str(exc), ErrorContext(url=url, stage="URL validation")) from exc
         if cancel_event and cancel_event.is_set():
             raise OperationCancelled(ErrorContext(url=normalized, stage="Fetching metadata"))
+        if is_douyin_feed(normalized):
+            raise AppError('DOUYIN_VIDEO_LINK_REQUIRED', '这是抖音推荐页。请在目标视频上点“分享 → 复制链接”。',
+                           'Douyin feed URL has no unique video ID', ErrorContext(url=normalized, stage='URL validation'))
         ydl_logger = _YdlLogger()
         js_config: dict[str, dict[str, str]] = {"deno": {}}
         if self.deno_path:
@@ -166,26 +179,42 @@ class MediaResolver:
         site = cookie_site_name(normalized, self.cookie_profile)
         try:
             try:
-                options.update(cookie_options(self.cookie_profile))
+                if site != 'Douyin' or cookie_matched:
+                    options.update(cookie_options(self.cookie_profile))
             except ValueError as error:
                 raise AppError('BROWSER_COOKIE_READ_FAILED', str(error), 'Cookie profile validation failed') from None
             with self.ydl_factory(options) as ydl:
+                if isinstance(ydl, ReadOnlyCookieYoutubeDL):
+                    ydl.cancel_event = cancel_event
+                    if cookie_matched and site == 'Douyin':
+                        ydl.prepare_douyin_player(normalized, self.cookie_profile)
                 info = None
                 # Snapshot source evidence before native extraction can add guest
                 # cookies. Only the AuthState and usage boolean cross the boundary.
                 source_auth_state = detect_auth_state(
                     ydl, normalized, '', cookie_enabled=self.cookie_enabled,
                     cookie_profile=self.cookie_profile, validate_session=False)
-                if isinstance(ydl, _MetadataYoutubeDL):
-                    ydl._metadata_source_auth = source_auth_state
-                    ydl._metadata_cookie_profile = self.cookie_profile
-                    ydl._metadata_cookie_enabled = self.cookie_enabled
                 if cookie_matched:
                     try:
                         getter = getattr(getattr(ydl, 'cookiejar', None), 'get_cookies_for_url', None)
                         cookie_used = bool(getter(normalized)) if callable(getter) else False
+                        # Firefox may store a host-only cookie on the video site.
+                        # Check local presence before the redirect, without copying
+                        # cookies to the short link or asserting a valid login.
+                        if parsed_url.hostname == 'v.douyin.com' and callable(getter) and not cookie_used:
+                            site_url = 'https://www.douyin.com/'
+                            if route_cookie_profile((self.cookie_profile,), site_url).profile and getter(site_url):
+                                cookie_used = True
+                                source_auth_state = AuthState.UNKNOWN
+                        if site == 'Douyin' and getattr(ydl, 'douyin_player_cookies', ()):
+                            cookie_used = True
+                            source_auth_state = AuthState.UNKNOWN
                     except Exception:
                         cookie_used = False
+                if isinstance(ydl, _MetadataYoutubeDL):
+                    ydl._metadata_source_auth = source_auth_state
+                    ydl._metadata_cookie_profile = self.cookie_profile
+                    ydl._metadata_cookie_enabled = self.cookie_enabled
                 try:
                     extracted = ydl.extract_info(normalized, download=False)
                     # Bound lazy enumeration; children resolve only after selection.
@@ -273,7 +302,8 @@ class MediaResolver:
         if (info.get("_type") in {"playlist", "multi_video"}
                 or not isinstance(formats, list) or not formats):
             return {}
-        is_soop = str(info.get("extractor_key") or info.get("extractor") or "").casefold() in {"afreecatv", "soop"}
+        extractor = str(info.get("extractor_key") or info.get("extractor") or "").casefold()
+        is_soop = extractor in {"afreecatv", "soop"}
         if is_soop:
             # SDR describes colour range, not physical dimensions. Probe only
             # one usable native video stream, never expand to SOOP variants.
@@ -282,8 +312,11 @@ class MediaResolver:
                        and item.get("format_id") and item.get("url")]
             if len(formats) != 1:
                 return {}
+        # The mobile Douyin fallback can have only an SDR flag and no
+        # playback dimensions. That flag does not describe a quality tier.
+        require_dimensions = is_soop or extractor == 'douyin'
         unresolved = [item for item in formats if isinstance(item, Mapping)
-                      and needs_media_probe(item, require_dimensions=is_soop)]
+                      and needs_media_probe(item, require_dimensions=require_dimensions)]
         if not unresolved:
             return {}
 

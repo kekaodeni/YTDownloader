@@ -14,7 +14,7 @@ Item {
     HoverHandler { id: pointer }
     Rectangle {
         anchors.fill: parent; anchors.leftMargin: -8; anchors.rightMargin: -8
-        color: theme.state.subtle; radius: 6
+        color: uiColors.subtle; radius: 6
         opacity: pointer.hovered ? .48 : 0
         Behavior on opacity { NumberAnimation { duration: motion.micro } }
     }
@@ -31,7 +31,7 @@ Item {
                 Layout.fillWidth: true
                 spacing: 4
                 UiText { objectName: "settingRowLabel"; Layout.fillWidth: true; text: row.label; wrapMode: Text.Wrap }
-                UiText { objectName: "settingRowDescription"; Layout.fillWidth: true; visible: text.length > 0; text: row.description; role: "Caption"; color: theme.state.secondary; wrapMode: Text.WrapAnywhere }
+                UiText { objectName: "settingRowDescription"; Layout.fillWidth: true; visible: text.length > 0; text: row.description; role: "Caption"; color: uiColors.secondary; wrapMode: Text.WrapAnywhere }
             }
         }
         RowLayout {
@@ -45,5 +45,5 @@ Item {
             spacing: 8
         }
     }
-    Rectangle { visible: row.separator; height: 1; anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; color: theme.state.stroke; opacity: .45 }
+    Rectangle { visible: row.separator; height: 1; anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; color: uiColors.stroke; opacity: .45 }
 }

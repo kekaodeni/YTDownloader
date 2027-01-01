@@ -3,14 +3,14 @@ import QtQuick.Layouts
 
 Rectangle {
     id: root
-    color: theme.state.canvas
+    color: uiColors.canvas
     objectName: "browserCompanionPanel"
     readonly property string selectedBrowser: browserCompanion.state.activeBrowser
     onSelectedBrowserChanged: scroll.contentY = scroll.originY
     readonly property var browsers: ["chrome", "edge", "firefox"]
     component Divider: Rectangle {
         Layout.fillWidth: true; Layout.topMargin: 8; Layout.bottomMargin: 8
-        implicitHeight: 1; color: theme.state.stroke
+        implicitHeight: 1; color: uiColors.stroke
     }
     component StepHeader: SettingHeader {
         required property string heading
@@ -49,13 +49,13 @@ Rectangle {
                         Layout.alignment: (body.width >= 600 ? Qt.AlignRight : Qt.AlignLeft) | Qt.AlignVCenter
                         visible: root.selectedBrowser === info.browser && info.statusKey !== "browser.reload_required"
                         text: i18n.messages[info.statusKey]; role: "Secondary"; wrapMode: Text.Wrap
-                        color: info.connected ? theme.state.success : theme.state.secondary
+                        color: info.connected ? uiColors.success : uiColors.secondary
                         leftPadding: 15
                         Rectangle {
                             anchors.verticalCenter: parent.verticalCenter
                             width: 7; height: 7; radius: 4
-                            color: info.connected ? theme.state.success : info.noticeError ? theme.state.danger
-                                 : info.hostReady ? theme.state.accent : theme.state.muted
+                            color: info.connected ? uiColors.success : info.noticeError ? uiColors.danger
+                                 : info.hostReady ? uiColors.accent : uiColors.muted
                         }
                     }
                 }
@@ -94,7 +94,7 @@ Rectangle {
                             Layout.fillWidth: true; Layout.leftMargin: card.indent
                             visible: !card.info.bridgeExists
                             text: i18n.messages[browserCompanion.state.sourceEnvironment ? "browser.source_help" : "browser.frozen_help"]
-                            wrapMode: Text.Wrap; color: theme.state.secondary; role: "Caption"
+                            wrapMode: Text.Wrap; color: uiColors.secondary; role: "Caption"
                         }
                         UiButton {
                             objectName: "browser-copy-build-" + card.info.browser
@@ -148,7 +148,7 @@ Rectangle {
                             Layout.fillWidth: true; Layout.leftMargin: card.indent; Layout.topMargin: 4
                             visible: card.info.extensionReload
                             implicitHeight: reload.implicitHeight + 20
-                            color: Qt.alpha(theme.state.accent, .07); radius: 6
+                            color: Qt.alpha(uiColors.accent, .07); radius: 6
                             SettingHeader {
                                 id: reload
                                 anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter

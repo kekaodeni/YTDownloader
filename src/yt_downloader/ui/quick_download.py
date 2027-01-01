@@ -1,6 +1,7 @@
 """Download presentation. Domain objects and command parameters stay in Python."""
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from itertools import count
 from math import isfinite
@@ -15,9 +16,9 @@ from yt_downloader.services.cookie_service import cookie_site_domain
 from yt_downloader.core.errors import CancellationCleanupReport
 from yt_downloader.core.filename import sanitize_filename
 from yt_downloader.core.formatting import format_bytes, format_duration, format_eta, format_speed
-from yt_downloader.core.formats import apply_codec_preference, semantic_quality_target
+from yt_downloader.core.formats import DOUYIN_SHARE_FORMAT, DOUYIN_WEB_PREFIX, apply_codec_preference, semantic_quality_target
 from yt_downloader.core.models import AuthState, CodecPreference, DownloadProgress, DownloadRequest, DownloadResult, ParseState, STATUS_TEXT, TASK_STATUS_MESSAGE_IDS, TaskStatus, VideoInfo
-from yt_downloader.core.url import InvalidMediaUrl, normalize_media_url
+from yt_downloader.core.url import InvalidMediaUrl, douyin_share_input, is_douyin_feed, normalize_media_url
 from yt_downloader.ui.quick_state import RowModel, ViewState
 
 
@@ -27,6 +28,32 @@ _BATCH_QUALITY_MESSAGE_IDS = (
     'collection.quality.cap720',
 )
 _BATCH_QUALITY_TARGETS = ('highest', 'cap:2160p', 'cap:1440p', 'cap:1080p', 'cap:720p')
+
+# Preserve the evidence behind each label. Successful use alone cannot
+# establish that a site authenticated the session.
+_COOKIE_SUMMARY_KEYS = {
+    'download.cookie_pending': 'download.cookie_summary_pending',
+    'download.cookie_verifying': 'download.cookie_summary_verifying',
+    'download.cookie_valid': 'download.cookie_summary_valid',
+    'download.cookie_invalid': 'download.cookie_summary_invalid',
+    'download.cookie_unknown': 'download.cookie_summary_unknown',
+    'download.cookie_read': 'download.cookie_summary_read',
+    'download.cookie_used': 'download.cookie_summary_used',
+    'download.cookie_missing': 'download.cookie_summary_missing',
+    'download.cookie_conflict': 'download.cookie_summary_conflict',
+    'download.cookie_read_failed': 'download.cookie_summary_read_failed',
+    'download.cookie_none_found': 'download.cookie_summary_none_found',
+    'download.douyin_share_only': 'download.cookie_summary_share_only',
+    'download.cookie_unknown_unused': 'download.cookie_summary_unknown',
+}
+
+
+def _task_quality(option):
+    if option.video_format_id == 'douyin-images':
+        if not option.width or not option.height or option.final_ext == 'zip':
+            return option.label
+        return f'{option.container} · {option.width} × {option.height}'
+    return f'{option.label} · {option.container}'
 
 
 @dataclass
@@ -42,6 +69,7 @@ class TaskPresentation:
     rate_at: float = float('-inf')
     eta_at: float = float('-inf')
     displayed_speed: float | None = None
+    row_index: int = -1
 
     def refresh_metrics(self, *, new_sample=False):
         p = self.latest
@@ -91,6 +119,8 @@ class TaskPresentation:
                       pauseVisible=downloading or held or progress.status in {TaskStatus.MERGING, TaskStatus.POST_PROCESSING},
                       pauseEnabled=downloading, resumeEnabled=progress.status is TaskStatus.PAUSED,
                       pauseText='继续' if progress.status is TaskStatus.PAUSED else '正在暂停…' if progress.status is TaskStatus.PAUSING else '正在继续…' if progress.status is TaskStatus.RESUMING else '暂停')
+        if downloading and self.request.media_mode == 'image':
+            values.update(statusKey='task.status.downloading_images', statusText='正在下载图片')
         if not stopping and not held and progress.percent is not None:
             values['progressValue'] = min(99 if downloading else 100, max(0, progress.percent))
             self.last_percent = round(values['progressValue'])
@@ -130,6 +160,7 @@ class DownloadPresenter(ViewState):
     remove_requested = Signal(str)
     taskRowsChanging = Signal()
     taskCountChanged = Signal()
+    totalSpeedChanged = Signal()
     retry_requested = Signal(str)
     redownload_requested = Signal(object)
     copy_link_requested = Signal(str)
@@ -141,10 +172,11 @@ class DownloadPresenter(ViewState):
             from yt_downloader.ui.localization import Translator
             translator = Translator('zh-CN', parent)
         super().__init__(parent, url='', filename='', directory=directory, ready=False,
-                         panelOpen=False, thumbnailPending=False, parseOutcome='', busy=False, cancelling=False, parseText='解析', parseHint='',
-                         clipboardHint='', title='', meta='', thumbnail='', formats=[],
-                         formatIndex=0, qualityAuto=True, technical='', compatibilityHint='', mediaHint='',
-                         mediaMode='video_audio', audioCodec='original', audioQuality='original',
+                         panelOpen=False, savingBatch=False, thumbnailPending=False, parseOutcome='', busy=False, cancelling=False, parseText='解析', parseHint='',
+                         clipboardHint='', linkHint='', title='', meta='', thumbnail='', formats=[],
+                         channel='', durationText='', outputSummary='', originalFilename='',
+                         formatIndex=0, qualityAuto=True, technical='', compatibilityHint='', mediaHint='', shareOnly=False,
+                         mediaMode='video_audio', imageCount=0, audioCodec='original', audioQuality='original',
                          modeHint='', subtitleEnabled=False, subtitleAuto=False,
                          advancedExpanded=False, clipEnabled=False, clipStart='00:00:00', clipEnd='',
                          clipLongFormat=True,
@@ -164,8 +196,8 @@ class DownloadPresenter(ViewState):
                          collectionSelectableCount=0, collectionSelectState=0, skippedDownloadedCount=0,
                          collectionVisibleSelectableCount=0, collectionFilter='all',
                          taskSelecting=False, selectedTaskIds=[], removableTaskCount=0,
-                         cookieEnabled=False, cookieHint='', cookieAuthStatus='',
-                         cookieAuthWarning='', cookieAuthInvalid=False, cookieAuthSeverity='')
+                         cookieEnabled=False, cookieHint='', cookieSite='', cookieAuthStatus='', cookieSignedIn='', cookieSummary='',
+                         cookieAuthWarning='', cookieAuthInvalid=False, cookieGuestAccess=False, cookieAuthSeverity='')
         self._translator = translator
         self._cookie_status_key = ''
         self._cookie_status_before_parse = None
@@ -180,6 +212,7 @@ class DownloadPresenter(ViewState):
         self._format_size_params = {}
         self.images = images
         self.video: VideoInfo | None = None
+        self.result_revision = 0
         from yt_downloader.services.ffmpeg_service import FfmpegService
         self.subtitle_ffmpeg_available = FfmpegService().available
         self.parse_state = ParseState.IDLE
@@ -194,6 +227,8 @@ class DownloadPresenter(ViewState):
         self._tasks = RowModel(self)
         self._task_order = count()
         self._tasks.countChanged.connect(self.taskCountChanged)
+        self._inserting = None
+        self._total_speed = ''
         self._measuring = set()
         self._metrics_timer = QTimer(self)
         self._metrics_timer.setInterval(250)
@@ -274,9 +309,23 @@ class DownloadPresenter(ViewState):
         self._cookie_warning_key = warning_key
         self._cookie_warning_params = dict(warning_params or {})
         self._cookie_warning_external = warning_external
-        self.update(cookieAuthStatus=self._t(key, self._cookie_status_params) if key else '',
+        self.update(cookieSite=self._cookie_status_params.get('site', ''),
+                    cookieAuthStatus=self._t(key, self._cookie_status_params) if key else '',
+                    cookieSummary=self._cookie_summary(),
+                    cookieSignedIn=self._signed_in_label(),
                     cookieAuthWarning=(warning_external or self._t(warning_key, self._cookie_warning_params)) if warning_key or warning_external else '',
+                    cookieGuestAccess=invalid and warning_key in {'download.cookie_expired_hint', 'download.bilibili_guest_hint'},
                     cookieAuthInvalid=invalid, cookieAuthSeverity=severity)
+
+    def _cookie_summary(self):
+        key = _COOKIE_SUMMARY_KEYS.get(self._cookie_status_key, self._cookie_status_key)
+        return self._t(key, self._cookie_status_params) if key else ''
+
+    def _signed_in_label(self):
+        # A readable cookie is not evidence of an authenticated session.
+        if self._cookie_status_key == 'download.cookie_valid':
+            return self._t('download.signed_in', self._cookie_status_params)
+        return ''
 
     @Slot(str)
     def _refresh_localized(self, _locale=None):
@@ -297,9 +346,13 @@ class DownloadPresenter(ViewState):
             self._format_summary = self._technical_summary(self._format_option)
         if self._format_summary or self._format_size_key:
             size_text = self._t(self._format_size_key, self._format_size_params) if self._format_size_key else ''
-            self.update(technical=(self._format_summary + ('  ·  ' + size_text if size_text else '')).strip())
+            self.update(technical=(self._format_summary + ('  ·  ' + size_text if size_text else '')).strip(),
+                        outputSummary=self._output_summary(self._format_option))
         if self._cookie_status_key or self._cookie_warning_key or self._cookie_warning_external:
-            self.update(cookieAuthStatus=self._t(self._cookie_status_key, self._cookie_status_params) if self._cookie_status_key else '',
+            self.update(cookieSite=self._cookie_status_params.get('site', ''),
+                        cookieAuthStatus=self._t(self._cookie_status_key, self._cookie_status_params) if self._cookie_status_key else '',
+                        cookieSummary=self._cookie_summary(),
+                        cookieSignedIn=self._signed_in_label(),
                         cookieAuthWarning=(self._cookie_warning_external or self._t(self._cookie_warning_key, self._cookie_warning_params)) if self._cookie_warning_key or self._cookie_warning_external else '')
         self._refresh_cookie_hint()
 
@@ -332,7 +385,11 @@ class DownloadPresenter(ViewState):
                     else self._t('download.cookie_route_missing') if route.status == 'missing' else '')
         if self._state['cookieEnabled'] and route:
             site = self._cookie_site_name()
-            if route.status != 'matched':
+            if not site:
+                # No site to match while the user is still typing an address.
+                self._set_cookie_status()
+                hint = ''
+            elif route.status != 'matched':
                 self._set_cookie_status('download.cookie_conflict' if route.status == 'conflict'
                                         else 'download.cookie_missing', {'site': site}, severity='neutral')
             elif site and self._cookie_status_key in {'', 'download.cookie_missing', 'download.cookie_conflict'}:
@@ -363,16 +420,27 @@ class DownloadPresenter(ViewState):
                 return
         key, warning, severity = {
             AuthState.VALID: ('download.cookie_valid', '', 'success'),
-            AuthState.INVALID: ('download.cookie_invalid', 'download.cookie_expired_hint', 'error'),
+            AuthState.INVALID: ('download.cookie_invalid', 'download.cookie_expired_hint' if parse_succeeded
+                                else 'download.cookie_login_hint', 'error'),
             AuthState.UNKNOWN: ('download.cookie_used' if cookie_used and parse_succeeded
                                 else 'download.cookie_unknown' if cookie_used
                                 else 'download.cookie_unknown_unused', '',
                                 'success' if cookie_used and parse_succeeded else 'neutral'),
         }[state]
-        # Bilibili issues visitor cookies even when the browser is signed out.
-        # Public playback is not evidence that the session check succeeded.
         url = self._state['url'] or (self.video.url if self.video else '')
-        if cookie_site_domain(url) == 'bilibili.com':
+        domain = cookie_site_domain(url)
+        if domain in {'douyin.com', 'v.douyin.com'}:
+            # A local source can be empty, or offer only anonymous cookies.
+            # Neither establishes the state of a browser login.
+            if state is AuthState.INVALID:
+                self._set_cookie_status('download.cookie_none_found', {'site': self._cookie_site_name()},
+                                        severity='neutral')
+                return
+            if state is AuthState.UNKNOWN and cookie_used:
+                key = 'download.cookie_read'
+        if domain == 'bilibili.com':
+            # Bilibili issues visitor cookies even when the browser is signed out.
+            # Public playback is not evidence that the session check succeeded.
             if state is AuthState.UNKNOWN:
                 key, severity = 'download.cookie_unknown_unused', 'neutral'
             elif state is AuthState.INVALID and parse_succeeded:
@@ -397,7 +465,7 @@ class DownloadPresenter(ViewState):
             return
         self._show_auth_state(AuthState.INVALID if code == 'COOKIE_INVALID' else auth_state,
                               cookie_used=cookie_used)
-        if self._state['cookieAuthInvalid']:
+        if code == 'COOKIE_INVALID' or self._state['cookieAuthInvalid']:
             self._set_cookie_status('download.cookie_invalid', {'site': site},
                                     warning_key='download.cookie_login_hint', invalid=True, severity='error')
         if code in {'BROWSER_PROFILE_LOCKED', 'COOKIE_DECRYPT_FAILED', 'BROWSER_COOKIE_READ_FAILED'}:
@@ -420,7 +488,8 @@ class DownloadPresenter(ViewState):
         self._entries.replace([])
         self._set_cookie_status()
         self._set_text('meta', None)
-        self.update(ready=False, panelOpen=False, thumbnailPending=False, title='', formats=[], technical='', collection=False, playlist=False,
+        self.update(ready=False, panelOpen=False, thumbnailPending=False, title='', formats=[], technical='',
+                    channel='', durationText='', outputSummary='', originalFilename='', collection=False, playlist=False,
                     archiveDuplicate=False, archiveStatus='', archiveDetail='',
                     selectedCount=0, playlistCount=0, collectionSelectableCount=0,
                     collectionSelectState=0)
@@ -476,7 +545,7 @@ class DownloadPresenter(ViewState):
         else:
             self._selected_entries.discard(index)
         row = self._entries.get(index)
-        self._entries.put(dict(row, selected=selected))
+        self._entries.update_at(index, dict(row, selected=selected))
         self.update(selectedCount=len(self._selected_entries))
         self._sync_collection_selection()
 
@@ -511,7 +580,7 @@ class DownloadPresenter(ViewState):
                     self._selected_entries.add(index)
                 else:
                     self._selected_entries.discard(index)
-                self._entries.put(dict(row, selected=selected))
+                self._entries.update_at(index, dict(row, selected=selected))
             self.update(selectedCount=len(self._selected_entries))
             self._sync_collection_selection()
 
@@ -571,8 +640,10 @@ class DownloadPresenter(ViewState):
         self.update(collectionQuality=targets[index], collectionQualityIndex=index)
 
     def set_clipboard_hint(self, text):
+        if self._state['url'].strip():
+            return
         try:
-            normalized = normalize_media_url(text)
+            normalized = normalize_media_url(douyin_share_input(text))
         except InvalidMediaUrl:
             self._set_text('clipboardHint', None)
             return
@@ -585,10 +656,15 @@ class DownloadPresenter(ViewState):
         if name == 'directory':
             self._directory_overridden = True
         if name == 'url':
+            # This is a startup snapshot, not a live clipboard. Retire it once
+            # editing begins, including its entry in the translation cache.
+            if value.strip() and self._state['clipboardHint']:
+                self._set_text('clipboardHint', None)
             self.update(parseOutcome='')
             self._invalidate_media()
         self.update(**{name: value})
         if name == 'url':
+            self._set_text('linkHint', 'error.douyin_link.body' if is_douyin_feed(value) else None)
             self._refresh_cookie_hint()
 
     @Slot(str, bool)
@@ -652,7 +728,8 @@ class DownloadPresenter(ViewState):
             self.set_parse_state(ParseState.CANCELLING)
             self.parse_cancel_requested.emit()
             return
-        if self.parse_state is not ParseState.CANCELLING and self._state['url'].strip():
+        if self.parse_state is not ParseState.CANCELLING and self._state['url'].strip() and not self._state['linkHint']:
+            self.set_url(douyin_share_input(self._state['url']))
             if self._state['cookieEnabled'] and self._cookie_route().status == 'conflict':
                 self._refresh_cookie_hint()
                 return
@@ -729,6 +806,9 @@ class DownloadPresenter(ViewState):
         self.update(clipLongFormat=long_format, clipStart=start, clipEnd=end)
 
     def show_video(self, video, *, preferred_quality='recommended', profile=None):
+        # Thumbnails replace the immutable media object without replacing the
+        # user's result. A new parse does replace it, even for the same URL.
+        self.result_revision += 1
         self._cookie_status_before_parse = None
         self._initializing_media = True
         self.selectCollectionFilter('all')
@@ -745,13 +825,14 @@ class DownloadPresenter(ViewState):
                                    detail=self._collection_entry_detail(entry))
                               for index, entry in enumerate(video.entries)])
         self.update(playlist=is_playlist, collection=is_playlist, collectionKind=video.collection_kind,
+                    imageCount=video.image_count,
                     mediaSite=('youtube' if str(video.extractor_key or '').casefold().startswith('youtube') else ''),
                     selectedCount=0,
                     playlistCount=len(video.entries), collectionQuality='',
                     collectionQualityLabels=[], collectionQualityTargets=[],
                     collectionQualityMode=str(video.collection_quality_mode or ''),
                     collectionQualityIndex=0)
-        if is_playlist and self._state['clipEnabled']:
+        if (is_playlist or video.image_count) and self._state['clipEnabled']:
             self.update(clipEnabled=False)
             self._validate_clip_state()
         self._directory_overridden = False
@@ -761,31 +842,46 @@ class DownloadPresenter(ViewState):
             labels.append(self._t('download.recommended', {'label': option.label}) if option.is_recommended else option.label)
             if (preferred_quality == 'recommended' and option.is_recommended) or option.label == preferred_quality:
                 selected = index
-        if video.metadata_compatibility == 'VERIFIED' and video.download_compatibility == 'EXPERIMENTAL':
-            compatibility_hint = self._t('download.compat_verified')
+        if video.image_count:
+            compatibility_hint = None
+        elif video.extractor_key == 'Douyin' and any(f.video_format_id == DOUYIN_SHARE_FORMAT for f in video.formats):
+            compatibility_hint = 'download.douyin_public'
+        elif self._uses_player_tiers():
+            compatibility_hint = ('download.douyin_player_session' if video.douyin_player_cookie_applied
+                                  else 'download.douyin_player')
+        elif video.metadata_compatibility == 'VERIFIED' and video.download_compatibility == 'EXPERIMENTAL':
+            compatibility_hint = 'download.compat_verified'
         elif video.download_compatibility == 'EXPERIMENTAL':
-            compatibility_hint = self._t('download.compat_experimental')
+            compatibility_hint = 'download.compat_experimental'
         else:
-            compatibility_hint = ''
-        multi_video_hint = ''
+            compatibility_hint = None
         self._show_auth_state(video.auth_state, cookie_used=video.cookie_used, parse_succeeded=True)
-        self.update(technical='')
-        self._set_text('compatibilityHint', 'download.compat_verified' if video.metadata_compatibility == 'VERIFIED' and video.download_compatibility == 'EXPERIMENTAL'
-                       else 'download.compat_experimental' if video.download_compatibility == 'EXPERIMENTAL' else None)
+        if (compatibility_hint == 'download.douyin_public' and video.cookie_used
+                and self._state['cookieEnabled'] and video.auth_state == AuthState.UNKNOWN):
+            self._set_cookie_status('download.douyin_share_only', {'site': self._cookie_site_name()},
+                                    severity='neutral')
+        self.update(technical='', shareOnly=compatibility_hint == 'download.douyin_public')
+        self._set_text('compatibilityHint', compatibility_hint)
         if is_playlist:
             self._set_text('mediaHint', 'collection.truncated' if video.entries_truncated else 'collection.guidance')
         else:
             self._translated_state.pop('mediaHint', None)
             self.update(mediaHint='')
         self._sync_collection_selection()
-        self.update(ready=True, title=video.title, thumbnailPending=bool(video.thumbnail_url and not video.thumbnail_bytes),
+        filename = sanitize_filename(video.title)
+        self.update(ready=True, title=video.title, channel=video.channel or '', originalFilename=filename,
+                    durationText=format_duration(video.duration) if video.duration and video.duration > 0 else '',
+                    thumbnailPending=bool(video.thumbnail_url and not video.thumbnail_bytes),
                     thumbnail=self.images.add(video.thumbnail_bytes) if video.thumbnail_bytes else '',
-                    formats=labels, formatIndex=selected, filename=sanitize_filename(video.title),
+                    formats=labels, formatIndex=selected, filename=filename,
                     directory=self._default_directory)
         self._set_text('meta', 'download.meta_collection' if is_playlist else 'download.meta_single',
                        {'channel': video.channel, 'count': len(video.entries)} if is_playlist
                        else {'channel': video.channel, 'duration': format_duration(video.duration)})
-        if profile is not None:
+        if video.image_count:
+            self._set_text('meta', 'download.photo_meta', {'channel': video.channel, 'count': video.image_count})
+            self.selectMode('image')
+        elif profile is not None:
             self._subtitle_preferences.update(enabled=profile.subtitle_enabled, auto=profile.subtitle_auto,
                                               embed=profile.subtitle_embed)
             self.update(audioCodec=profile.audio_codec, audioQuality=profile.audio_quality,
@@ -813,7 +909,7 @@ class DownloadPresenter(ViewState):
             else:
                 selected = next((i for i, option in enumerate(options) if option.label == preferred_quality), 0)
             self.selectFormat(selected)
-        self.update(qualityAuto=preferred_quality == 'recommended' and self._state['mediaMode'] == 'video_audio')
+        self.setQualityAuto(preferred_quality == 'recommended')
         self._subtitle_state(reset_selection=True)
         if profile is not None and profile.subtitle_languages and self._state['subtitleEnabled']:
             available = {item['code'] for item in self._state['subtitleChoices']}
@@ -833,16 +929,23 @@ class DownloadPresenter(ViewState):
     @Slot(bool)
     def setPanelOpen(self, opened):
         if opened:
+            if self._state['taskSelecting']:
+                self.selectTasks(False)
             self.configuration_submitted = False
         self.update(panelOpen=bool(opened and self._state['ready']))
 
-    def submitted(self, count, total=1):
+    def submitted(self, count, total=1, *, accepted=None):
         if count == total and count:
             self.configuration_submitted = True
             self.setPanelOpen(False)
         elif count and self.video:
-            for index in sorted(self._selected_entries)[:count]:
-                self.selectEntry(index, False)
+            indices = sorted(self._selected_entries)
+            submitted = (indices[:count] if accepted is None else
+                         [i for i in indices if self.video.entries[i].index in accepted])
+            for index in submitted:
+                self._selected_entries.discard(index)
+                self._entries.update_at(index, dict(self._entries.get(index), selected=False))
+            self._sync_collection_selection()
 
     def _collection_entry_detail(self, entry):
         if entry.no_downloadable_media:
@@ -883,19 +986,23 @@ class DownloadPresenter(ViewState):
 
     @Slot(str)
     def selectMode(self, mode):
-        if mode not in {'video_audio', 'video_only', 'audio_only'}:
+        if self.video and self.video.image_count:
+            mode = 'image'
+        elif mode not in {'video_audio', 'video_only', 'audio_only'}:
             return
         self.update(mediaMode=mode)
         options = self.available_formats
         hint = self._t('download.mode_video_hint') if mode == 'video_only' else self._t('download.mode_audio_hint') if mode == 'audio_only' else ''
         if not options and not self._state['playlist']:
             hint = self._t('download.mode_unavailable')
-        self.update(formats=[option.label for option in options], formatIndex=0, technical='')
+        self._format_option = None
+        self._format_summary = self._format_size_key = ''
+        self.update(formats=[option.label for option in options], formatIndex=0, technical='', outputSummary='')
         self._set_text('modeHint', 'download.mode_video_hint' if mode == 'video_only' else 'download.mode_audio_hint' if mode == 'audio_only' else None)
         if not options and not self._state['playlist']:
             self._set_text('modeHint', 'download.mode_unavailable')
         self.selectFormat(0)
-        self.update(qualityAuto=mode == 'video_audio')
+        self.setQualityAuto(mode == 'video_audio')
         if self.video and self._state['collection']:
             for index, entry in enumerate(self.video.entries):
                 row = self._entries.get(index)
@@ -911,11 +1018,14 @@ class DownloadPresenter(ViewState):
             self.refresh_archive()
         self._subtitle_state()
 
+    def _uses_player_tiers(self):
+        return (self.video is not None and self.video.extractor_key == 'Douyin'
+                and any(f.video_format_id.startswith(DOUYIN_WEB_PREFIX) for f in self.video.formats))
+
     @Slot(bool)
     def setQualityAuto(self, enabled):
-        if self._state['mediaMode'] != 'video_audio':
-            return
-        self.update(qualityAuto=bool(enabled))
+        self.update(qualityAuto=bool(enabled) and self._state['mediaMode'] == 'video_audio'
+                    and not self._uses_player_tiers())
 
     def _subtitle_state(self, *, reset_selection=False):
         """Project subtitle preferences onto the current media's real capability."""
@@ -1019,21 +1129,55 @@ class DownloadPresenter(ViewState):
         size = format_bytes(option.estimated_size) if option.estimated_size is not None else ''
         self._format_option = option
         self._format_summary = self._technical_summary(option)
+        if self.video.image_count:
+            self._format_size_key = ''
+            self._format_size_params = {}
+            self.update(formatIndex=index, qualityAuto=False, technical=self._format_summary)
+            return
         self._format_size_key = ('download.size_unknown' if option.estimated_size is None else
                                  'download.size_estimated' if option.size_is_estimate else 'download.size')
         self._format_size_params = {'size': size} if size else {}
-        self.update(formatIndex=index, qualityAuto=False,
+        self.update(formatIndex=index, qualityAuto=False, outputSummary=self._output_summary(option),
                     technical=f'{self._format_summary}  ·  {self._t(self._format_size_key, self._format_size_params)}')
         self._subtitle_state()
 
+    def _output_summary(self, option):
+        """Short metadata beside the cover. Detailed codec/merge info stays available."""
+        if option is None or option.video_format_id == 'douyin-images':
+            return ''
+        width, height = option.width or option.detected_width, option.height or option.detected_height
+        parts = [option.container]
+        if option.vcodec != 'none' and width and height:
+            parts.append(f'{width} × {height}')
+        if option.estimated_size is not None:
+            size = format_bytes(option.estimated_size)
+            parts.append(self._t('download.size_estimated', {'size': size}) if option.size_is_estimate else size)
+        else:
+            parts.append(self._t('download.size_unknown'))
+        return '    ·    '.join(part for part in parts if part)
+
     def _technical_summary(self, option):
+        if option.video_format_id == 'douyin-images':
+            return _task_quality(option)
+        parts = [option.container]
         if option.vcodec == 'none':
-            return f'{option.container} · {option.acodec.upper()} · {self._t("format.audio_only")}'
-        codec = option.vcodec.split('.', 1)[0].upper()
-        audio = (option.acodec.split('.', 1)[0].upper()
-                 if option.acodec != 'none' else self._t('format.no_audio'))
-        merge = f' · {self._t("download.requires_merge")}' if option.requires_merge else ''
-        return f'{option.container} · {codec} · {audio}{merge}'
+            if option.acodec and option.acodec.lower() not in {'unknown', 'none'}:
+                parts.append(option.acodec.upper())
+            parts.append(self._t('format.audio_only'))
+        else:
+            known_codec = option.vcodec and option.vcodec.lower() != 'unknown'
+            width, height = option.width or option.detected_width, option.height or option.detected_height
+            if width and height and (not known_codec or option.semantic_quality_source == 'douyin-res-enum'):
+                parts.append(f'{width} × {height}')
+            if known_codec:
+                parts.append(option.vcodec.split('.', 1)[0].upper())
+            if option.acodec == 'none':
+                parts.append(self._t('format.no_audio'))
+            elif option.acodec and option.acodec.lower() != 'unknown':
+                parts.append(option.acodec.split('.', 1)[0].upper())
+            if option.requires_merge:
+                parts.append(self._t('download.requires_merge'))
+        return ' · '.join(parts)
 
     def set_default_directory(self, directory):
         self._default_directory = directory
@@ -1046,6 +1190,8 @@ class DownloadPresenter(ViewState):
 
     @Slot()
     def requestDownload(self):
+        if self._state['savingBatch']:
+            return
         if not self._state['panelOpen']:
             return self._request_download()
         self.submissionStarted.emit()
@@ -1053,7 +1199,7 @@ class DownloadPresenter(ViewState):
             self._request_download()
         finally:
             # Partial batches and validation errors leave the editor open.
-            if self._state['panelOpen']:
+            if self._state['panelOpen'] and not self._state['savingBatch']:
                 self.submissionSettled.emit()
 
     def _request_download(self):
@@ -1072,10 +1218,44 @@ class DownloadPresenter(ViewState):
                 return
             self.download_requested.emit(self.video, self.available_formats[index], self._state['filename'], self._state['directory'])
 
+    @contextmanager
+    def group_insertions(self):
+        """Collect queue notifications (including immediate starts) into one insert."""
+        self._inserting = {}
+        try:
+            yield
+        finally:
+            batch, self._inserting = self._inserting, None
+            self._tasks.prepend_many(list(reversed(batch.values())))
+
+    @Property(str, notify=totalSpeedChanged)
+    def totalSpeed(self):
+        return self._total_speed
+
+    def _refresh_total_speed(self):
+        rates = [self.cards[key].displayed_speed for key in self._measuring
+                 if key in self.cards and self.cards[key].values['live']]
+        text = format_speed(sum(rates)) if rates and None not in rates else ''
+        if text != self._total_speed:
+            self._total_speed = text
+            self.totalSpeedChanged.emit()
+
     def _publish_task(self, card):
-        # Creation order is independent of the worker queue. Status ticks and
-        # same-task retries update the existing delegate without moving it.
-        self._tasks.put(dict(card.values), prepend=True)
+        key = card.request.task_id
+        if key in self._measuring and not card.values['live']:
+            self._measuring.discard(key)
+            self._refresh_total_speed()
+        row = dict(card.values)
+        if self._inserting is not None and key in self._inserting:
+            self._inserting[key] = row
+            return
+        # Cache only the active row position. A prepend/removal invalidates the
+        # hint; validate identity before updating a recycled or reordered row.
+        i = card.row_index
+        if 0 <= i < len(self._tasks.rows) and self._tasks.rows[i]['id'] == key:
+            self._tasks.update_at(i, row)
+        else:
+            card.row_index, _ = self._tasks.put(row, prepend=True)
 
     def add_task(self, request):
         from yt_downloader.services.download_options import prepare_request
@@ -1084,7 +1264,7 @@ class DownloadPresenter(ViewState):
         previous = self.cards.get(request.task_id)
         order = previous.values['order'] if previous else next(self._task_order)
         card.values = dict(id=request.task_id, order=order, title=request.video.title,
-                           quality=f'{effective.format.label} · {effective.format.container}',
+                           quality=_task_quality(effective.format),
                            clipRange=(f'{format_duration(request.clip_start)}–{format_duration(request.clip_end)}'
                                       if request.clip_enabled else ''),
                            thumbnail=self._thumbnail_source(request.video.thumbnail_bytes,
@@ -1094,7 +1274,10 @@ class DownloadPresenter(ViewState):
         card.progress(DownloadProgress(request.task_id, TaskStatus.RESUMING if request.resume_partial else TaskStatus.PENDING))
         self.cards[request.task_id] = card
         self._terminal_task_ids.discard(request.task_id)
-        self._publish_task(card)
+        if self._inserting is not None and previous is None:
+            self._inserting[request.task_id] = dict(card.values)
+        else:
+            self._publish_task(card)
 
         if request.batch_id in self._summary_expanded:
             self._refresh_batch_summary(request.batch_id)
@@ -1183,6 +1366,7 @@ class DownloadPresenter(ViewState):
                 continue
             card.refresh_metrics()
             self._publish_task(card)
+        self._refresh_total_speed()
         if not self._measuring:
             self._metrics_timer.stop()
 
@@ -1200,6 +1384,7 @@ class DownloadPresenter(ViewState):
             card.progress(progress)
             if card.latest is not None:
                 self._measuring.add(progress.task_id)
+                self._refresh_total_speed()
                 if not self._metrics_timer.isActive():
                     self._metrics_timer.start()
             self._publish_task(card)
@@ -1236,7 +1421,7 @@ class DownloadPresenter(ViewState):
             card.progress(DownloadProgress(result.task_id, TaskStatus.COMPLETED, 100, result.file_size, result.file_size))
             card.values.update(cancel=False, open=True, folder=True)
             if result.resolved_media and result.resolved_format:
-                card.values.update(title=result.resolved_media.title, quality=f'{result.resolved_format.label} · {result.resolved_format.container}')
+                card.values.update(title=result.resolved_media.title, quality=_task_quality(result.resolved_format))
             if result.resolved_media:
                 card.values['thumbnail'] = self._thumbnail_source(
                     result.resolved_media.thumbnail_bytes, result.resolved_media.thumbnail_url,
@@ -1339,6 +1524,9 @@ class DownloadPresenter(ViewState):
             self._retired_batch_cards[task_id] = card
         self._terminal_task_ids.discard(task_id)
         self.cards.pop(task_id, None)
+        if task_id in self._measuring:
+            self._measuring.discard(task_id)
+            self._refresh_total_speed()
 
     def task_status(self, task_id):
         return self.cards[task_id].status if task_id in self.cards else None

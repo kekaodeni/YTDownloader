@@ -5,12 +5,12 @@ Rectangle {
     property real value: 0
     property bool indeterminate: false
     property bool immediate: false
-    property color fillColor: theme.state.accent
-    property color endColor: theme.state.dark ? "#99DFF8" : "#369DF5"
+    property color fillColor: uiColors.accent
+    property color endColor: uiColors.dark ? "#99DFF8" : "#369DF5"
     property real visualValue: Math.max(0, Math.min(1, value))
     implicitHeight: 4
     radius: height / 2
-    color: theme.state.subtle
+    color: uiColors.subtle
     clip: true
     Accessible.role: Accessible.ProgressBar
     Accessible.name: i18n.messages["ui.download_progress"]
@@ -29,5 +29,9 @@ Rectangle {
         }
         visible: !root.indeterminate
     }
-    UiFlowLine { anchors.fill: parent; busy: root.indeterminate; visible: busy }
+    Loader {
+        anchors.fill: parent
+        active: root.indeterminate && root.visible
+        sourceComponent: UiFlowLine { busy: true }
+    }
 }

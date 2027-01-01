@@ -14,7 +14,7 @@ SettingCard {
         UiButton {
             objectName: list.cookie ? "newCookieProfile" : "newDownloadProfile"
             appearance: "primary"
-            icon.source: assetsBase + "icons/plus_regular.svg"
+            icon.source: iconsBase + "plus_regular.svg"
             icon.width: 16; icon.height: 16
             text: i18n.messages[list.cookie ? "settings.cookie_new" : "settings.new_profile"].replace(/^\+\s*/, "")
             onClicked: if (list.cookie) cookies.newProfile(); else settings.newProfile()
@@ -25,13 +25,13 @@ SettingCard {
         objectName: list.cookie ? "emptyCookieProfiles" : "emptyDownloadProfiles"
         Layout.fillWidth: true; Layout.leftMargin: 48
         text: i18n.messages[list.cookie ? "common.none_configured" : "settings.empty_profiles"]
-        role: "Secondary"; color: theme.state.secondary; wrapMode: Text.Wrap
+        role: "Secondary"; color: uiColors.secondary; wrapMode: Text.Wrap
     }
     ColumnLayout {
         visible: list.entries.length > 0
         Layout.fillWidth: true; Layout.topMargin: 6; Layout.bottomMargin: -6
         spacing: 0
-        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: theme.state.stroke }
+        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: uiColors.stroke }
         Repeater {
             model: list.entries
             delegate: ProfileRow {

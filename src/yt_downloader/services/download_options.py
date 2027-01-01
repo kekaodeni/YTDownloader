@@ -1,11 +1,22 @@
 """Translate a structured media request into yt-dlp stream selection."""
 from dataclasses import replace
+from yt_downloader.core.formats import DOUYIN_WEB_PREFIX
 from yt_downloader.core.models import MediaMode
 from yt_downloader.services.video_sections import validate_clip
 
 
 def prepare_request(request):
     """Derive the actual output and progress contract before any IO."""
+    if request.video.media_type == 'image' or request.media_mode == MediaMode.IMAGE:
+        if (request.video.extractor_key != 'Douyin' or not request.video.image_count
+                or request.format.video_format_id != 'douyin-images'
+                or request.format.final_ext not in ('webp', 'png', 'jpg', 'gif', 'zip')):
+            raise ValueError('Invalid photo download')
+        return replace(request, media_mode=MediaMode.IMAGE, audio_codec='original',
+                       subtitle_enabled=False, subtitle_embed=False, subtitle_languages=(),
+                       clip_enabled=False, use_native_format=False, embed_thumbnail=False,
+                       embed_metadata=False, embed_chapters=False, remux_container='', sponsorblock_mark=False,
+                       cookie_profile=None, cookie_profile_id='')
     request = _effective_subtitle_request(request)
     mode = MediaMode(request.media_mode)
     validate_clip(request.clip_enabled, request.clip_start, request.clip_end, request.video.duration)
@@ -81,6 +92,8 @@ def _effective_subtitle_request(request):
 
 def media_options(request):
     mode = MediaMode(request.media_mode)
+    if mode is MediaMode.IMAGE:
+        return {}
     playlist_selector = ({'playlist_items': str(request.playlist_item_index)}
                          if request.playlist_item_index is not None else {})
     if mode is MediaMode.AUDIO_ONLY:
@@ -94,6 +107,9 @@ def media_options(request):
         if not request.format.audio_format_id and request.format.acodec != 'none':
             raise ValueError('该格式包含声音，请选择独立视频流。')
         result = {'format': request.format.video_format_id, **playlist_selector}
+    elif request.video.extractor_key == 'Douyin' and request.format.video_format_id.startswith(DOUYIN_WEB_PREFIX):
+        # A re-resolved mobile share could otherwise silently change the displayed quality.
+        result = {'format': request.format.format_selector, **playlist_selector}
     elif request.use_native_format:
         # Let this installed yt-dlp choose and merge its own video/audio pair.
         # A displayed quality option is not a verified native format selector.

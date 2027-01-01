@@ -47,16 +47,16 @@ SettingCard {
     UiFlowLine { Layout.fillWidth: true; visible: busy; busy: card.s.busy && card.s.phase !== "downloading" }
     UiText {
         Layout.fillWidth: true; visible: text.length > 0; text: card.status()
-        color: card.s.error ? theme.state.danger : theme.state.accent; wrapMode: Text.Wrap
+        color: card.s.error ? uiColors.danger : uiColors.accent; wrapMode: Text.Wrap
     }
-    Rectangle { Layout.fillWidth: true; Layout.topMargin: 6; implicitHeight: 1; color: theme.state.stroke }
+    Rectangle { Layout.fillWidth: true; Layout.topMargin: 6; implicitHeight: 1; color: uiColors.stroke }
     SettingRow {
         Layout.fillWidth: true; label: card.m["engine.channel"]; separator: true; controlWidth: 280
         UiCombo {
             objectName: "engineChannel"; Layout.fillWidth: true; accessibleName: card.m["engine.channel"]
             enabled: !card.s.busy && !card.s.pending
             model: [card.m["engine.nightly"], card.m["engine.stable"]]
-            currentIndex: settings.state.engine_channel === "stable" ? 1 : 0
+            valueIndex: settings.state.engine_channel === "stable" ? 1 : 0
             onActivated: engines.changeChannel(currentIndex === 1 ? "stable" : "nightly")
         }
     }
@@ -71,7 +71,7 @@ SettingCard {
                card.s.last ? card.m["update.last_check"].replace("{time}", card.s.last) : card.m["update.not_checked"]
         UiButton {
             text: card.m["engine.notes"]; appearance: "quiet"
-            icon.source: assetsBase + "icons/link_regular.svg"; spacing: 10
+            icon.source: iconsBase + "link_regular.svg"; spacing: 10
             onClicked: Qt.openUrlExternally(settings.state.engine_channel === "stable" ? "https://github.com/yt-dlp/yt-dlp/releases" : "https://github.com/yt-dlp/yt-dlp-nightly-builds/releases")
         }
     }
@@ -83,7 +83,7 @@ SettingCard {
         objectName: "engineConfirm"; modal: true; focus: true; parent: Overlay.overlay
         anchors.centerIn: parent; padding: 24; width: Math.min(460, parent ? parent.width - 40 : 460)
         height: contentItem.implicitHeight + 48
-        background: Rectangle { color: theme.state.elevated; radius: 12; border.color: theme.state.stroke }
+        background: Rectangle { color: uiColors.elevated; radius: 12; border.color: uiColors.stroke }
         Overlay.modal: UiDimmer {}
         opacity: 0; scale: motion.popupScale; enter: UiPopupEnter { duration: motion.dialog }
         exit: UiPopupExit {}
@@ -91,8 +91,8 @@ SettingCard {
             spacing: 14
             UiText { Layout.fillWidth: true; role: "SectionTitle"; text: card.m["engine.switch"]; wrapMode: Text.Wrap }
             UiText { Layout.fillWidth: true; text: card.s.active + "   →   " + card.label(card.s.target); wrapMode: Text.WrapAnywhere }
-            UiText { Layout.fillWidth: true; visible: card.s.downgrade; text: card.m["engine.downgrade"]; color: theme.state.danger; wrapMode: Text.Wrap }
-            UiText { Layout.fillWidth: true; text: card.m["engine.pending"]; color: theme.state.secondary; wrapMode: Text.Wrap }
+            UiText { Layout.fillWidth: true; visible: card.s.downgrade; text: card.m["engine.downgrade"]; color: uiColors.danger; wrapMode: Text.Wrap }
+            UiText { Layout.fillWidth: true; text: card.m["engine.pending"]; color: uiColors.secondary; wrapMode: Text.Wrap }
             Flow {
                 Layout.fillWidth: true; spacing: 8
                 UiButton { objectName: "engineConfirmInstall"; appearance: "primary"; text: card.s.cached ? card.m["engine.switch"] : card.m["update.download_install"]; onClicked: { engines.apply(); confirmation.close() } }

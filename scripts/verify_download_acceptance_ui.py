@@ -120,8 +120,17 @@ def main():
         reveal(window, 'task-' + request.task_id)
         pause = find(window, 'taskPause-' + request.task_id)
         assert pause.property('text') == '暂停'
-        assert find(window, 'taskCancel-' + request.task_id).property('text') == '取消'
         capture('task-downloading-' + theme)
+        options = find(window, 'taskOptions-' + request.task_id)
+        QTest.mouseClick(window.root, Qt.LeftButton, Qt.NoModifier,
+                         options.mapToScene(QPointF(options.width()/2, options.height()/2)).toPoint())
+        wait()
+        cancel = find(window, 'taskMenu-cancel-' + request.task_id)
+        assert cancel.isVisible() and cancel.isEnabled()
+        assert cancel.property('text') == window.i18n.messages['update.cancel_download']
+        capture('task-menu-' + theme)
+        QTest.keyClick(window.root, Qt.Key_Escape)
+        wait()
         page.paused_task(request.task_id)
         wait()
         assert pause.property('text') == '继续'

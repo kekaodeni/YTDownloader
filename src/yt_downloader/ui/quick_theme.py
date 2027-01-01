@@ -35,6 +35,7 @@ class QuickTheme(ViewState):
         self._hints = app.styleHints()
         self._accessibility = self._hints.accessibility()
         self._hints.colorSchemeChanged.connect(self._system_scheme_changed)
+        self._accessibility.contrastPreferenceChanged.connect(self._apply)
         self._apply()
 
     @Slot()
@@ -54,21 +55,27 @@ class QuickTheme(ViewState):
                 self._hints.setColorScheme(Qt.ColorScheme.Dark if mode == 'dark' else Qt.ColorScheme.Light)
         self._apply()
 
-    def _apply(self):
+    def _apply(self, *_):
         dark = self.mode == 'dark' or (self.mode == 'system' and self._hints.colorScheme() is Qt.ColorScheme.Dark)
-        self.resolved_mode = 'dark' if dark else 'light'
         colors = dict(
-            dark=dark, canvas='#191C22' if dark else '#F5F7FB',
-            sidebar='#161A21' if dark else '#E9EFF8', surface='#232730' if dark else '#FFFFFF',
-            elevated='#2B303B' if dark else '#FFFFFF', subtle='#303643' if dark else '#EEF3F9',
-            text='#F3F6FC' if dark else '#16233A', secondary='#BBC7D9' if dark else '#4A5D77',
-            muted='#A0AFC5' if dark else '#576C87', disabled='#909EB3' if dark else '#748196',
-            stroke='#383E4A' if dark else '#DEE5EF', controlStroke='#505A6B' if dark else '#CFD9E7',
-            accent='#82C6FF' if dark else '#095FCA', accentHover='#A5D7FF' if dark else '#084FAE',
-            accentPressed='#65ADEA' if dark else '#07448F', navHover='#262E3B' if dark else '#F3F7FD',
-            onAccent='#072844' if dark else '#FFFFFF', selection='#243F60' if dark else '#E5F0FF',
-            navActive='#2B3749' if dark else '#FFFFFF', navEnd='#191C22' if dark else '#EFF3F9',
-            danger='#FF9EA4' if dark else '#B4233B', success='#74DDB1' if dark else '#12734D')
+            dark=dark, highContrast=False, canvas='#131820' if dark else '#F5F7FB',
+            sidebar='#181F29' if dark else '#EAF0FA', surface='#1E2530' if dark else '#FFFFFF',
+            elevated='#252E3B' if dark else '#FFFFFF', subtle='#283240' if dark else '#F3F6FA',
+            text='#F1F4FA' if dark else '#142238', secondary='#C6D0DE' if dark else '#364962',
+            muted='#A1B0C5' if dark else '#596A81', disabled='#909EB3' if dark else '#748196',
+            stroke='#303946' if dark else '#E1E7F0', controlStroke='#455366' if dark else '#CFD9E7',
+            divider='#323B49' if dark else '#E9EDF3', badge='#273342' if dark else '#E6EBF3',
+            accent='#82B6FF' if dark else '#155ED6', accentHover='#A5D7FF' if dark else '#104FB9',
+            accentPressed='#65ADEA' if dark else '#0A418E', navHover='#263140' if dark else '#F5F9FF',
+            onAccent='#072844' if dark else '#FFFFFF', selection='#233D60' if dark else '#EAF2FF',
+            primary='#276BD3' if dark else '#155ED6', primaryText='#FFFFFF',
+            primaryHover='#3274DD' if dark else '#104FB9', primaryPressed='#225BB0' if dark else '#0A418E',
+            navActive='#283447' if dark else '#FCFDFF', navEnd='#192330' if dark else '#E8F0FA',
+            warning='#FFC665' if dark else '#955300',
+            danger='#FF9EA4' if dark else '#B4233B', success='#60DCBC' if dark else '#14795E')
+        if self._accessibility.contrastPreference() == Qt.ContrastPreference.HighContrast and self.app.platformName() == 'windows':
+            self._apply_contrast_colors(colors)
+        self.resolved_mode = 'dark' if colors['dark'] else 'light'
         # Native file pickers and Qt accessibility use the same broad palette.
         palette = QPalette()
         for role, key in ((QPalette.ColorRole.Window, 'canvas'), (QPalette.ColorRole.Base, 'surface'),
@@ -79,6 +86,26 @@ class QuickTheme(ViewState):
         self.app.setPalette(palette)
         self.update(**colors)
         self.theme_changed.emit(self.resolved_mode)
+
+    @staticmethod
+    def _apply_contrast_colors(colors):
+        # Read Windows' actual contrast theme, independent of our custom QPalette.
+        import ctypes
+        def system(index):
+            rgb = ctypes.windll.user32.GetSysColor(index)
+            return QColor(rgb & 255, (rgb >> 8) & 255, (rgb >> 16) & 255).name()
+
+        background, text = system(5), system(8)
+        highlight, selected_text = system(13), system(14)
+        colors.update(highContrast=True, dark=QColor(background).lightness() < 128)
+        for key in ('canvas', 'sidebar', 'surface', 'elevated', 'subtle', 'navHover', 'navActive',
+                    'navEnd', 'badge', 'selection'):
+            colors[key] = background
+        for key in ('text', 'secondary', 'muted', 'controlStroke', 'stroke', 'divider', 'success',
+                    'warning', 'danger', 'accent', 'accentHover', 'accentPressed'):
+            colors[key] = text
+        colors.update(disabled=system(17), onAccent=background, primary=highlight,
+                      primaryText=selected_text, primaryHover=highlight, primaryPressed=highlight)
 
     @Slot(str, str, result=QFont)
     def fontFor(self, role, text):

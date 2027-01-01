@@ -1,10 +1,11 @@
 """Translate extractor dictionaries to the application's typed media contract."""
 import math
+import re
 from collections.abc import Mapping
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, urlsplit
 
-from yt_downloader.core.formats import normalize_formats, normalize_audio_formats
-from yt_downloader.core.models import (Collection, CollectionQualityMode, MediaChapter, PlaylistEntry,
+from yt_downloader.core.formats import DOUYIN_SHARE_FORMAT, DOUYIN_WEB_PREFIX, normalize_formats, normalize_audio_formats
+from yt_downloader.core.models import (Collection, CollectionQualityMode, FormatOption, MediaChapter, PlaylistEntry,
                                        PlaylistMetadata, ResolvedMedia, SubtitleTrack, ThumbnailOption)
 from yt_downloader.core.url import InvalidMediaUrl, normalize_media_url
 from yt_downloader.services.media_errors import classify_no_media_evidence
@@ -216,10 +217,36 @@ def resolve_metadata(info, original_url, *, requested_url=None, detected_formats
     download_compatibility = 'VERIFIED' if extractor_key.casefold() in DOWNLOAD_VERIFIED_EXTRACTORS or extractor.casefold() in DOWNLOAD_VERIFIED_EXTRACTORS else 'EXPERIMENTAL'
     entries_truncated = is_playlist and len(info.get("entries") or []) > 1000
     collection = Collection(media_type, tuple(entries), entries_truncated) if is_playlist else None
+    # Replay the successful input, except for a short link whose public share
+    # format needs an exact video ID even if the redirect expires or changes.
+    video_id = str(info.get('id') or '')
+    replay_url = original_url
+    if (extractor_key == 'Douyin' and video_id.isascii() and video_id.isdigit()
+            and urlsplit(original_url).hostname == 'v.douyin.com'
+            and any(f.video_format_id == DOUYIN_SHARE_FORMAT or f.video_format_id.startswith(DOUYIN_WEB_PREFIX)
+                    for f in formats)):
+        replay_url = f'https://www.douyin.com/video/{video_id}'
+    image_count = 0
+    if (extractor_key == 'Douyin' and video_id.isascii() and video_id.isdigit()
+            and isinstance(info.get('_app_douyin_images'), int) and 1 <= info['_app_douyin_images'] <= 100
+            and info.get('_app_douyin_ext') in ('webp', 'jpg', 'png', 'gif')):
+        image_count = info['_app_douyin_images']
+        media_type = 'image'
+        replay_url = webpage_url = f'https://www.douyin.com/note/{video_id}'
+        ext = 'zip' if image_count > 1 else info['_app_douyin_ext']
+        label = f'ZIP × {image_count}' if image_count > 1 else ext.upper()
+        formats = (FormatOption(label=label, height=info.get('height'), width=info.get('width'),
+                                fps=None, vcodec='none', acodec='none', container=ext.upper(), final_ext=ext,
+                                format_selector='douyin-images', video_format_id='douyin-images',
+                                estimated_size=None, requires_merge=False),)
+        audios = videos = ()
+    fallback = info.get('_app_douyin_fallback')
+    if (extractor_key != 'Douyin' or not isinstance(fallback, str)
+            or not re.fullmatch(r'(?:edge|chrome|none)/[a-z-]+/[0-9.]+s(?:, (?:edge|chrome|none)/[a-z-]+/[0-9.]+s)?',
+                                fallback)):
+        fallback = ''
     return ResolvedMedia(
-        # Replay the successful extractor input for downloads/history retries.
-        # Canonical webpage_url can have different access requirements.
-        video_id=str(info.get('id') or ''), url=original_url,
+        video_id=video_id, url=replay_url,
         title=str(info.get('title') or '未命名媒体'),
         channel=str(info.get('channel') or info.get('uploader') or '未知作者'),
         duration=duration, thumbnail_url=thumbnail, thumbnail_bytes=None, formats=formats,
@@ -237,6 +264,9 @@ def resolve_metadata(info, original_url, *, requested_url=None, detected_formats
         collection_quality_formats=collection_quality_formats,
         collection_quality_mode=collection_quality_mode,
         cookie_used=bool(cookie_used),
+        douyin_player_cookie_applied=bool(cookie_used and extractor_key == 'Douyin'
+                                          and info.get('_app_douyin_player_cookie_applied')),
+        douyin_player_fallback=fallback, image_count=image_count,
         chapters=_chapters(info.get('chapters')),
         thumbnails=_thumbnails(info),
     )

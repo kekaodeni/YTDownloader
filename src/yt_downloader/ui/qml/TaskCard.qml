@@ -2,21 +2,22 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
-UiCard {
+UiListRow {
     id: root
     required property var item
     objectName: "task-" + item.id
-    implicitHeight: content.implicitHeight + 28
+    readonly property bool roomy: width >= 570
+    readonly property bool warning: item.warningMessages.length > 0
+    readonly property bool transferring: item.live || (item.cancel && !item.stopping && item.status !== "PENDING")
+    implicitHeight: Math.max(roomy ? 95 : 82, content.implicitHeight + 26)
     height: implicitHeight
-    readonly property bool choosing: download.state.taskSelecting && !item.cancel
-    readonly property bool chosen: choosing && download.state.selectedTaskIds.includes(item.id)
-    readonly property color statusColor: item.retry ? theme.state.danger
-        : item.open && !item.warningMessages.length ? theme.state.success : theme.state.secondary
-    color: chosen ? Qt.tint(theme.state.surface, Qt.alpha(theme.state.accent, .045)) : theme.state.surface
-    Behavior on color { ColorAnimation { duration: motion.fast } }
+    readonly property bool choosing: download.fields.taskSelecting && !item.cancel
+    readonly property bool chosen: choosing && download.fields.selectedTaskIds.includes(item.id)
+    readonly property color statusColor: warning ? uiColors.warning : item.retry ? uiColors.danger
+        : item.open ? uiColors.success : transferring ? uiColors.accent : uiColors.muted
+    color: Qt.tint(uiColors.surface, Qt.alpha(uiColors.accent, chosen ? .09 : hover.hovered ? .032 : 0))
+    highlighted: chosen
     HoverHandler { id: hover }
-    border.color: chosen ? Qt.alpha(theme.state.accent, .42) : hover.hovered ? Qt.alpha(theme.state.accent, .33) : theme.state.stroke
-    Behavior on border.color { ColorAnimation { duration: motion.fast } }
     required property TaskMenu actions
     readonly property alias menuButton: options
     TapHandler {
@@ -27,107 +28,101 @@ UiCard {
     }
     Keys.onMenuPressed: actions.present(root, null)
     component TaskAction: UiButton {
-        id: action
-        implicitHeight: Math.max(34, implicitContentHeight + 10)
-        implicitWidth: Math.max(68, implicitContentWidth + leftPadding + rightPadding)
-        Layout.preferredWidth: buttons.cellWidth
-        Layout.minimumWidth: buttons.cellWidth
-        Layout.fillHeight: true
-        contentItem: UiText {
-            text: action.text; role: "Button"; color: action.palette.buttonText
-            horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap
-        }
+        required property string glyph
+        appearance: "quiet"
+        implicitHeight: 32; implicitWidth: 36
+        leftPadding: 6; rightPadding: 6
+        display: AbstractButton.IconOnly
+        icon.source: iconsBase + glyph + "_regular.svg"
+        icon.width: 18; icon.height: 18
+        palette.buttonText: !enabled ? uiColors.disabled : hovered || visualFocus
+                            ? uiColors.accent : uiColors.secondary
+        hint: text
+        ToolTip.visible: hovered && !root.actions.visible
     }
     component Metric: UiText {
-        role: "Numeric"
+        role: root.roomy ? "Body" : "Secondary"
         font.features: ({"tnum": 1})
-        color: theme.state.secondary
+        color: uiColors.muted
     }
     RowLayout {
         id: content
-        anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 14
-        spacing: 16
-        Thumbnail { surround: root.color; Layout.preferredWidth: root.width > 760 ? 144 : 112; Layout.preferredHeight: Layout.preferredWidth * 9 / 16; Layout.alignment: Qt.AlignVCenter; source: root.item.thumbnail; placeholder: i18n.messages["thumbnail.video"]; visible: root.width >= 570 }
-        ColumnLayout {
-            Layout.fillWidth: true; Layout.minimumWidth: 0; spacing: 6
-            RowLayout {
-                Layout.fillWidth: true
-                UiText { Layout.fillWidth: true; Layout.minimumWidth: 0; text: root.item.title; role: "CardTitle"; elide: Text.ElideRight }
-                Item {
-                    implicitWidth: 36; implicitHeight: 32
-                    CheckBox {
-                        id: pick
-                        objectName: "taskSelect-" + root.item.id
-                        enabled: root.choosing; checked: root.chosen
-                        opacity: enabled ? 1 : 0; visible: enabled || opacity > 0
-                        Behavior on opacity { NumberAnimation { duration: motion.fast } }
-                        anchors.fill: parent; padding: 0; leftPadding: 8
-                        indicator: UiCheckIndicator { control: pick }
-                        contentItem: Item {}
-                        Accessible.name: i18n.messages["action.select_item"].replace("{title}", root.item.title)
-                        onClicked: download.toggleTask(root.item.id)
-                    }
-                    UiButton {
-                        id: options; anchors.fill: parent; enabled: !root.choosing
-                        opacity: enabled ? 1 : 0; visible: enabled || opacity > 0
-                        Behavior on opacity { NumberAnimation { duration: motion.fast } }
-                        objectName: "taskOptions-" + root.item.id
-                        implicitWidth: 36; implicitHeight: 32; appearance: "quiet"
-                        leftPadding: 6; rightPadding: 6
-                        icon.source: assetsBase + "icons/more_regular.svg"; hint: i18n.messages["common.more"]
-                        ToolTip.visible: hovered && !root.actions.visible
-                        Accessible.name: hint
-                        onClicked: root.actions.present(root, null)
-                    }
-                }
+        anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+        anchors.leftMargin: root.roomy ? 21 : 14; anchors.rightMargin: 14
+        spacing: root.roomy ? 18 : 8
+        Thumbnail {
+            id: thumb; objectName: "taskCover-" + root.item.id
+            surround: root.color
+            Layout.preferredWidth: root.width >= 750 ? 104 : 88
+            Layout.preferredHeight: Layout.preferredWidth * 9 / 16
+            imageFillMode: Image.PreserveAspectFit
+            source: root.item.thumbnail; placeholder: i18n.messages["thumbnail.video"]
+            visible: root.roomy
+            TapHandler {
+                enabled: root.item.open && !root.choosing
+                onTapped: download.taskAction(root.item.id, "open")
+                cursorShape: Qt.PointingHandCursor
             }
+        }
+        ColumnLayout {
+            Layout.fillWidth: true; Layout.minimumWidth: 0; spacing: root.transferring ? 5 : 8
             RowLayout {
                 Layout.fillWidth: true; spacing: 8
-                UiText {
-                    Layout.maximumWidth: Math.max(126, root.width * .38)
-                    text: root.item.clipRange ? root.item.quality + " · " + i18n.messages["task.clip_range"].replace("{range}", root.item.clipRange) : root.item.quality
-                    role: "Caption"; color: theme.state.secondary; wrapMode: Text.Wrap
-                    visible: text.length > 0
+                UiElidedText {
+                    objectName: "taskTitle-" + root.item.id
+                    Layout.fillWidth: true; Layout.minimumWidth: 0
+                    text: root.item.title; role: "CardTitle"; maximumLineCount: 1
                 }
-                Rectangle { width: 3; height: 3; radius: 2; color: theme.state.muted; visible: root.item.quality.length > 0 }
                 UiText {
-                    objectName: "taskStatus-" + root.item.id
-                    Layout.fillWidth: true
-                    text: root.item.warningMessages && root.item.warningMessages.length
-                          ? (i18n.messages[root.item.statusKey] || root.item.statusText) + " · " + root.item.warningMessages.map(function(message) { return i18n.sourceText(message) }).join(" · ")
-                          : (i18n.messages[root.item.statusKey] || root.item.statusText)
-                    role: "Secondary"; color: root.statusColor; wrapMode: Text.Wrap
+                    objectName: "taskPercent-" + root.item.id
+                    text: root.item.percentText
+                    visible: !root.item.open && text !== "—%"
+                    font.features: ({"tnum": 1})
+                    color: root.statusColor
                 }
-                UiText { text: root.item.percentText; role: "Numeric"; color: root.item.stopping || root.item.open ? root.statusColor : theme.state.text }
-            }
-            UiProgress {
-                Layout.fillWidth: true
-                objectName: "taskProgress-" + root.item.id
-                value: root.item.progressValue / 100
-                indeterminate: root.item.indeterminate
-                immediate: root.item.stopping || root.item.open
-                fillColor: root.item.open || root.item.retry ? root.statusColor
-                         : root.item.stopping ? Qt.alpha(theme.state.muted, .6) : theme.state.accent
-                endColor: immediate ? fillColor : theme.state.dark ? "#99DFF8" : "#369DF5"
             }
             Item {
-                id: bottom
-                Layout.fillWidth: true
-                readonly property bool stacked: buttons.implicitWidth > 0 && width < metrics.lineWidth + buttons.implicitWidth + 20
-                implicitHeight: stacked ? metrics.height + 10 + buttons.height : Math.max(metrics.height, buttons.height)
+                id: detail
+                Layout.fillWidth: true; Layout.minimumWidth: 0; Layout.preferredWidth: 0
+                readonly property bool fits: !root.warning && width >= status.implicitWidth + quality.implicitWidth
+                        + metrics.naturalWidth + 72
+                implicitHeight: Math.max(labels.implicitHeight, metrics.visible ? metrics.y + metrics.implicitHeight : 0)
+                RowLayout {
+                    id: labels
+                    width: detail.fits ? implicitWidth : detail.width
+                    spacing: 8
+                    UiGlyph { visible: root.item.open && !root.warning; name: "check"; size: 15; tint: root.statusColor }
+                    UiText {
+                        id: status
+                        objectName: "taskStatus-" + root.item.id
+                        Layout.minimumWidth: 0; Layout.fillWidth: root.warning
+                        text: root.warning
+                            ? (i18n.messages[root.item.statusKey] || root.item.statusText) + " · " + root.item.warningMessages.map(function(message) { return i18n.sourceText(message) }).join(" · ")
+                            : (i18n.messages[root.item.statusKey] || root.item.statusText)
+                        role: root.roomy ? "Body" : "Secondary"; color: root.statusColor; wrapMode: Text.Wrap
+                    }
+                    UiText { text: "·"; visible: quality.visible; color: uiColors.muted }
+                    UiElidedText {
+                        id: quality
+                        Layout.minimumWidth: 0
+                        text: root.item.clipRange ? root.item.quality + " · " + i18n.messages["task.clip_range"].replace("{range}", root.item.clipRange) : root.item.quality
+                        role: root.roomy ? "Body" : "Secondary"; color: uiColors.muted; maximumLineCount: 1
+                        visible: text.length > 0
+                    }
+                    Item { visible: !detail.fits && !root.warning; Layout.fillWidth: true; Layout.preferredWidth: 0 }
+                }
                 Flow {
                     id: metrics
-                    readonly property real lineWidth: bytes.implicitWidth + (root.item.live
-                        ? speed.implicitWidth + eta.implicitWidth + 2 * spacing : 0)
-                    width: parent.width
-                    y: bottom.stacked ? 0 : Math.round((bottom.height - height) / 2)
+                    x: detail.fits ? labels.width + 16 : 0
+                    y: detail.fits ? 0 : labels.implicitHeight + 4
+                    width: Math.max(0, detail.width - x)
+                    readonly property real naturalWidth: bytes.implicitWidth + (root.item.live ? speed.implicitWidth + eta.implicitWidth + 40 : 0)
+                    visible: root.item.live || bytes.text.length > 0
                     spacing: 20
                     Metric {
-                        id: speed
-                        objectName: "taskSpeed-" + root.item.id
+                        id: speed; objectName: "taskSpeed-" + root.item.id
                         visible: root.item.live
                         text: root.item.calculating ? i18n.messages["common.calculating"] : root.item.speed
-                        color: theme.state.accent
                     }
                     Metric {
                         id: bytes
@@ -154,46 +149,69 @@ UiCard {
                         text: root.item.etaTemplate ? i18n.messages[root.item.etaTemplate].replace("{time}", root.item.etaTime || "—") : root.item.eta
                     }
                 }
-                // Move the entire pair below the metrics when space is tight.
-                RowLayout {
-                    id: buttons
-                    enabled: !root.choosing
-                    opacity: root.choosing ? 0 : 1
+            }
+            UiProgress {
+                Layout.fillWidth: true; Layout.topMargin: 3
+                objectName: "taskProgress-" + root.item.id
+                visible: root.transferring
+                value: root.item.progressValue / 100
+                indeterminate: root.item.indeterminate && visible
+                immediate: root.item.stopping || root.item.open
+                fillColor: root.item.open || root.item.retry ? root.statusColor
+                         : root.item.stopping ? Qt.alpha(uiColors.muted, .6) : uiColors.accent
+                endColor: fillColor
+                color: uiColors.stroke
+            }
+        }
+        RowLayout {
+            spacing: root.roomy ? 10 : 4
+            // One real button per row. The remaining commands (including
+            // cancel while downloading) live in the shared context menu.
+            TaskAction {
+                readonly property string actionName: root.item.pauseVisible
+                    ? (root.item.resumeEnabled ? "resume" : "pause")
+                    : root.item.cancel ? "cancel" : root.item.retry ? "retry" : root.item.folder ? "folder" : ""
+                readonly property string controlId: actionName === "resume" || actionName === "pause" ? "Pause"
+                    : actionName === "cancel" ? "Cancel" : actionName === "retry" ? "Retry" : "Folder"
+                glyph: actionName === "cancel" ? "dismiss" : actionName || "folder"
+                objectName: "task" + controlId + "-" + root.item.id
+                text: actionName === "cancel" ? (root.item.status === "CANCELLING"
+                    ? i18n.messages["task.status.cancelling"] : i18n.messages["task.action.cancel"])
+                    : actionName === "folder" ? i18n.messages["action.open_folder"]
+                    : actionName === "retry" ? i18n.messages["action.retry"]
+                    : actionName === "resume" ? i18n.messages["task.action.resume"] : i18n.messages["task.action.pause"]
+                visible: actionName.length > 0
+                enabled: !root.choosing && (actionName === "cancel" ? root.item.cancelEnabled
+                    : actionName === "pause" ? root.item.pauseEnabled : true)
+                opacity: root.choosing ? 0 : 1
+                Behavior on opacity { NumberAnimation { duration: motion.fast } }
+                onClicked: download.taskAction(root.item.id, actionName)
+            }
+            Item {
+                implicitWidth: 36; implicitHeight: 32
+                CheckBox {
+                    id: pick
+                    objectName: "taskSelect-" + root.item.id
+                    enabled: root.choosing; checked: root.chosen
+                    opacity: enabled ? 1 : 0; visible: enabled || opacity > 0
                     Behavior on opacity { NumberAnimation { duration: motion.fast } }
-                    anchors.right: parent.right
-                    y: bottom.stacked ? metrics.height + 10 : Math.round((bottom.height - height) / 2)
-                    readonly property real cellWidth: Math.max(0, Math.min(
-                        Math.floor((bottom.width - spacing) / 2),
-                        visibleChildren.reduce((maxWidth, action) => Math.max(maxWidth, Math.ceil(action.implicitWidth)), 68)))
-                    spacing: 8
-                    TaskAction {
-                        objectName: "taskPause-" + root.item.id
-                        text: root.item.resumeEnabled ? i18n.messages["task.action.resume"] : i18n.messages["task.action.pause"]
-                        visible: root.item.pauseVisible
-                        enabled: root.item.pauseEnabled || root.item.resumeEnabled
-                        onClicked: download.taskAction(root.item.id, root.item.resumeEnabled ? "resume" : "pause")
-                    }
-                    TaskAction {
-                        objectName: "taskCancel-" + root.item.id
-                        text: root.item.status === "CANCELLING" ? i18n.messages["task.status.cancelling"] : i18n.messages["task.action.cancel"]
-                        visible: root.item.cancel; enabled: root.item.cancelEnabled
-                        onClicked: download.taskAction(root.item.id, "cancel")
-                    }
-                    TaskAction {
-                        objectName: "taskRetry-" + root.item.id
-                        text: i18n.messages["action.retry"]; visible: root.item.retry
-                        onClicked: download.taskAction(root.item.id, "retry")
-                    }
-                    TaskAction {
-                        objectName: "taskOpen-" + root.item.id
-                        text: i18n.messages["action.open_file"]; visible: root.item.open
-                        onClicked: download.taskAction(root.item.id, "open")
-                    }
-                    TaskAction {
-                        objectName: "taskFolder-" + root.item.id
-                        text: i18n.messages["action.open_folder"]; visible: root.item.folder
-                        onClicked: download.taskAction(root.item.id, "folder")
-                    }
+                    anchors.fill: parent; padding: 0; leftPadding: 8
+                    indicator: UiCheckIndicator { control: pick }
+                    contentItem: Item {}
+                    Accessible.name: i18n.messages["action.select_item"].replace("{title}", root.item.title)
+                    onClicked: download.toggleTask(root.item.id)
+                }
+                UiButton {
+                    id: options; anchors.fill: parent; enabled: !root.choosing
+                    opacity: enabled ? 1 : 0; visible: enabled || opacity > 0
+                    Behavior on opacity { NumberAnimation { duration: motion.fast } }
+                    objectName: "taskOptions-" + root.item.id
+                    implicitWidth: 36; implicitHeight: 32; appearance: "quiet"
+                    leftPadding: 6; rightPadding: 6
+                    icon.source: iconsBase + "more_regular.svg"; hint: i18n.messages["common.more"]
+                    ToolTip.visible: hovered && !root.actions.visible
+                    Accessible.name: hint
+                    onClicked: root.actions.present(root, null)
                 }
             }
         }

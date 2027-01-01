@@ -21,12 +21,12 @@ Column {
         Accessible.ignored: true
         Rectangle {
             x: 19; y: 9; width: 94; height: 65; radius: 12; rotation: -9
-            color: Qt.tint(theme.state.canvas, Qt.alpha(theme.state.accent, .12))
-            border.color: Qt.alpha(theme.state.accent, .12)
+            color: Qt.tint(uiColors.canvas, Qt.alpha(uiColors.accent, .12))
+            border.color: Qt.alpha(uiColors.accent, .12)
         }
         Rectangle {
             x: 24; y: 16; width: 96; height: 66; radius: 12
-            color: theme.state.surface; border.color: Qt.alpha(theme.state.accent, .24)
+            color: uiColors.surface; border.color: Qt.alpha(uiColors.accent, .24)
             Row {
                 x: 12; y: 10; spacing: 4
                 Repeater {
@@ -34,24 +34,24 @@ Column {
                     Rectangle {
                         required property int index
                         width: 4; height: 4; radius: 2
-                        color: Qt.alpha(theme.state.accent, .55 - index * .12)
+                        color: Qt.alpha(uiColors.accent, .55 - index * .12)
                     }
                 }
             }
-            Rectangle { x: 1; y: 22; height: 1; width: parent.width - 2; color: theme.state.stroke }
-            Rectangle { x: 13; y: 35; height: 4; width: 44; radius: 2; color: Qt.alpha(theme.state.accent, .26) }
-            Rectangle { x: 13; y: 47; height: 4; width: 30; radius: 2; color: theme.state.stroke }
+            Rectangle { x: 1; y: 22; height: 1; width: parent.width - 2; color: uiColors.stroke }
+            Rectangle { x: 13; y: 35; height: 4; width: 44; radius: 2; color: Qt.alpha(uiColors.accent, .26) }
+            Rectangle { x: 13; y: 47; height: 4; width: 30; radius: 2; color: uiColors.stroke }
         }
         Rectangle {
             x: 84; y: 48; width: 46; height: 46; radius: 15
-            color: theme.state.canvas
+            color: uiColors.canvas
             Rectangle {
                 anchors.fill: parent; anchors.margins: 3; radius: 12
                 gradient: Gradient {
-                    GradientStop { position: 0; color: theme.state.accent }
-                    GradientStop { position: 1; color: theme.state.accentHover }
+                    GradientStop { position: 0; color: uiColors.accent }
+                    GradientStop { position: 1; color: uiColors.accentHover }
                 }
-                UiGlyph { anchors.centerIn: parent; name: stateView.glyph; size: 23; tint: theme.state.onAccent }
+                UiGlyph { anchors.centerIn: parent; name: stateView.glyph; size: 23; tint: uiColors.accentText }
             }
         }
     }
@@ -61,6 +61,6 @@ Column {
     }
     UiText {
         width: parent.width; text: stateView.detail; role: "Secondary"
-        color: theme.state.secondary; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap
+        color: uiColors.secondary; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap
     }
 }

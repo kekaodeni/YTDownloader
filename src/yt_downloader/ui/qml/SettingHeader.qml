@@ -12,7 +12,7 @@ Item {
     property string statusText: ""
     property string titleRole: "CardTitle"
     property int labelSpace: 248
-    property color subtitleColor: theme.state.secondary
+    property color subtitleColor: uiColors.secondary
     property string iconName: ""
     property int step: 0
     property bool appLogo: false
@@ -41,17 +41,17 @@ Item {
                 visible: header.step > 0 || header.iconName.length > 0
                 implicitWidth: header.step ? 30 : 36; implicitHeight: implicitWidth
                 radius: header.step ? width / 2 : 9
-                color: theme.state.selection
+                color: uiColors.selection
                 UiText {
                     anchors.centerIn: parent; visible: header.step > 0
-                    text: header.step; role: "CardTitle"; color: theme.state.accent
+                    text: header.step; role: "CardTitle"; color: uiColors.accent
                 }
                 ToolButton {
                     anchors.centerIn: parent
                     visible: header.iconName.length > 0
                     enabled: false; Accessible.ignored: true; background: null
-                    icon.source: header.iconName ? assetsBase + "icons/" + header.iconName + "_regular.svg" : ""
-                    icon.color: theme.state.accent; icon.width: 20; icon.height: 20
+                    icon.source: header.iconName ? iconsBase + header.iconName + "_regular.svg" : ""
+                    icon.color: uiColors.accent; icon.width: 20; icon.height: 20
                 }
             }
             ColumnLayout {
@@ -72,7 +72,7 @@ Item {
                     UiText {
                         visible: text.length > 0; width: Math.min(parent.width, implicitWidth)
                         text: header.statusText ? "·   " + header.statusText : ""
-                        role: "Secondary"; color: theme.state.secondary; wrapMode: Text.Wrap
+                        role: "Secondary"; color: uiColors.secondary; wrapMode: Text.Wrap
                     }
                 }
             }

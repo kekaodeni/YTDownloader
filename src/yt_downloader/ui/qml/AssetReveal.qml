@@ -12,7 +12,7 @@ Item {
     visible: expanded || progress > 0
     implicitHeight: (body.childrenRect.height + 24) * progress
     clip: progress < 1
-    Rectangle { y: 12; width: parent.width; height: 1; color: theme.state.stroke; opacity: root.progress }
+    Rectangle { y: 12; width: parent.width; height: 1; color: uiColors.stroke; opacity: root.progress }
     Item {
         id: body
         y: 24; width: parent.width; height: childrenRect.height

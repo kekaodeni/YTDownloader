@@ -1,7 +1,8 @@
 from dataclasses import replace
 
-from PySide6.QtCore import QPointF
+from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QAccessible
+from PySide6.QtTest import QTest
 
 from conftest import click_item, find_item, run_frames
 from test_download_service import _request
@@ -57,6 +58,20 @@ def test_retry_and_new_completions_are_not_removed(quick_window, tmp_path):
     assert set(page.cards) == {'late', 'paused', 'retry'}
 
 
+def _assert_download_cookie_row(window, parse, manage, toggle):
+    def bounds(item):
+        assert item.isVisible()
+        return item.mapRectToScene(QRectF(QPointF(), item.size()))
+
+    surface = bounds(find_item(window, 'linkSurface'))
+    action, gear, switch = map(bounds, (parse, manage, toggle))
+    for rect in (bounds(find_item(window, 'urlInput')), action, gear, switch):
+        assert surface.contains(rect)
+    assert action.bottom() <= min(switch.top(), gear.top())
+    assert switch.right() < gear.left() and gear.right() < action.left()
+    assert abs(switch.center().y() - gear.center().y()) <= 1
+
+
 def test_long_cookie_labels_keep_both_action_columns_aligned(quick_window, qapp):
     w = quick_window
     w.i18n.setLanguage('ru-RU')
@@ -67,9 +82,15 @@ def test_long_cookie_labels_keep_both_action_columns_aligned(quick_window, qapp)
             run_frames(qapp)
             parse, manage, toggle = [find_item(w, prefix + name) for name in
                                      ('parseButton', 'cookieManagementButton', 'useCookieSwitch')]
-            assert parse.size() == manage.size()
             left = manage.mapToScene(QPointF()).x()
-            assert abs(parse.mapToScene(QPointF()).x() - left) <= 1
+            if prefix:
+                assert parse.size() == manage.size()
+                assert abs(parse.mapToScene(QPointF()).x() + parse.width() - left - manage.width()) <= 1
+            else:
+                _assert_download_cookie_row(w, parse, manage, toggle)
+                assert 32 <= manage.width() <= 40 and manage.height() >= 32
+                assert manage.property('hint') == w.i18n.text('download.manage_cookie')
+                assert QAccessible.queryAccessibleInterface(manage).text(QAccessible.Text.Name) == manage.property('hint')
             assert toggle.mapToScene(QPointF()).x() + toggle.width() < left
             assert left + manage.width() <= width
             # Font metrics vary by renderer. Use the full label whenever it fits.
@@ -92,9 +113,8 @@ def test_login_notice_and_action_alignment(quick_window, qapp):
         parse, manage, notice, message = [
             find_item(quick_window, name) for name in
             ('parseButton', 'cookieManagementButton', 'cookieNotice', 'cookieAuthWarning')]
-        assert parse.width() == manage.width()
-        assert parse.height() == manage.height() == 46
-        assert abs(parse.mapToScene(QPointF()).x() - manage.mapToScene(QPointF()).x()) <= 1
+        assert parse.height() == 46 and 32 <= manage.height() <= 40
+        _assert_download_cookie_row(quick_window, parse, manage, find_item(quick_window, 'useCookieSwitch'))
         assert notice.isVisible() and message.isVisible()
         assert message.mapToItem(notice, QPointF()).y() + message.height() <= notice.height()
 
@@ -222,7 +242,7 @@ def test_management_does_not_move_task_rows(quick_window, qapp, tmp_path):
 
 
 
-def test_management_preserves_url_and_yields_to_external_parse(quick_window, qapp, tmp_path):
+def test_management_keeps_link_controls_and_yields_to_external_parse(quick_window, qapp, tmp_path):
     page = quick_window.download_page
     page.set_url("https://example.org/watch")
     page.setCookieEnabled(True)
@@ -233,14 +253,67 @@ def test_management_preserves_url_and_yields_to_external_parse(quick_window, qap
     run_frames(qapp, 400)
     assert find_item(quick_window, "taskSelectionBar").isVisible()
     for key in ("parseButton", "cookieManagementButton", "urlInput"):
-        assert not find_item(quick_window, key).isVisible()
+        assert find_item(quick_window, key).isVisible() and find_item(quick_window, key).isEnabled()
+    assert not find_item(quick_window, "taskRemoveSelected").isVisible()
     page.toggleAllTasks()
+    run_frames(qapp)
+    assert find_item(quick_window, "taskRemoveSelected").isVisible()
+    centers = [find_item(quick_window, name).mapToScene(QPointF(0, find_item(quick_window, name).height()/2)).y()
+               for name in ("taskSelectAll", "taskSelectDone", "taskRemoveSelected")]
+    assert max(centers) - min(centers) < 1
     page.set_loading(True)
     run_frames(qapp, 400)
     assert not page.state["taskSelecting"] and not page.state["selectedTaskIds"]
     assert "finished" in page.cards
     assert find_item(quick_window, "parseButton").isEnabled()
     assert page.state["cookieEnabled"] and page.state["url"] == "https://example.org/watch"
+
+
+def test_escape_and_view_results_leave_selection_without_removal(quick_window, qapp, tmp_path):
+    page = quick_window.download_page
+    request = _request(tmp_path)
+    page.set_url(request.video.url)
+    page.show_video(request.video)
+    page.setPanelOpen(False)
+    for key in ('one', 'two'):
+        page.add_task(replace(request, task_id=key))
+        page.fail_task(key, TaskStatus.CANCELLED)
+    run_frames(qapp, 400)
+    for reopen in (False, True):
+        click_item(quick_window, find_item(quick_window, 'taskMultiSelect'))
+        run_frames(qapp)
+        click_item(quick_window, find_item(quick_window, 'taskSelectAll'))
+        assert len(page.state['selectedTaskIds']) == 2
+        if reopen:
+            click_item(quick_window, find_item(quick_window, 'reopenResult'))
+        else:
+            QTest.keyClick(quick_window.root, Qt.Key_Escape)
+        run_frames(qapp, 360)
+        assert page.state['panelOpen'] == reopen
+        assert not page.state['taskSelecting'] and not page.state['selectedTaskIds']
+        assert set(page.cards) == {'one', 'two'}
+
+
+def test_empty_queue_keeps_the_last_result_until_the_link_changes(quick_window, qapp, tmp_path):
+    page = quick_window.download_page
+    request = _request(tmp_path)
+    page.set_url(request.video.url)
+    page.show_video(request.video)
+    for key in ('one', 'two'):
+        page.add_task(replace(request, task_id=key))
+        page.fail_task(key, TaskStatus.CANCELLED)
+    page.selectTasks(True)
+    page.toggleAllTasks()
+    page.removeSelectedTasks()
+    run_frames(qapp, 410)
+    empty = find_item(quick_window, 'downloadEmpty')
+    action = find_item(quick_window, 'reopenResult')
+    assert not page.state['taskSelecting'] and not page.cards
+    assert empty.isVisible() and action.isVisible() and action.property('text') in empty.property('detail')
+    page.set_url('https://example.org/next')
+    run_frames(qapp)
+    assert not action.isVisible() and find_item(quick_window, 'parseButton').isVisible()
+    assert empty.property('title') == quick_window.i18n.text('download.empty.title')
 
 
 def test_actions_follow_url_and_task_list(quick_window, qapp, tmp_path):
@@ -252,6 +325,10 @@ def test_actions_follow_url_and_task_list(quick_window, qapp, tmp_path):
     page.setPanelOpen(False)
     page.add_task(replace(request, task_id="one"))
     page.fail_task("one", TaskStatus.CANCELLED)
+    run_frames(qapp)
+    assert not find_item(window, "taskMultiSelect").isVisible()
+    page.add_task(replace(request, task_id="two"))
+    page.fail_task("two", TaskStatus.CANCELLED)
     for width, locale in ((1200, "zh-CN"), (500, "zh-CN"), (500, "ru-RU")):
         window.root.resize(width, 800)
         window.i18n.setLanguage(locale)
@@ -268,22 +345,29 @@ def test_actions_follow_url_and_task_list(quick_window, qapp, tmp_path):
         def right(item):
             return left(item) + item.width()
 
-        for action in (result, manage):
-            assert action.isVisible() and action.isEnabled()
-            assert action.property("appearance") == "quiet"
+        assert result.isVisible() and result.isEnabled() and not parse.isVisible()
+        assert manage.isVisible() and manage.property("appearance") == "quiet"
+        assert not manage.property("text") and manage.property("hint")
         if width == 500:
             available = field.width() - field.property("leftPadding") - field.property("rightPadding")
             assert available >= 90
             assert field.property("abbreviatedText") == "example.org/watch"
             assert field.property("text") == "https://example.org/watch"
         assert right(field) - field.property("rightPadding") <= left(clear)
-        assert right(clear) < left(result) < right(result) < right(field)
-        assert abs(right(manage) - right(parse)) < 1
+        assert right(clear) < right(field) < left(result)
+        assert abs(right(manage) - right(result)) < 1
         assert right(find_item(window, "taskCountBadge")) < left(manage)
+        click_item(window, result)
+        run_frames(qapp, 400)
+        assert page.state["panelOpen"] and parse.isVisible() and not result.isVisible()
+        assert parse.property("text") == window.i18n.text("download.reparse")
+        assert abs(right(manage) - right(parse)) < 1
+        page.setPanelOpen(False)
+        run_frames(qapp, 350)
         click_item(window, find_item(window, "taskMultiSelect"))
         run_frames(qapp, 350)
         done = find_item(window, "taskSelectDone")
-        assert done.isVisible() and not find_item(window, "reopenResult").isVisible()
+        assert done.isVisible() and result.isVisible()
         assert abs(right(done) - right(find_item(window, "taskSelectionBar"))) < 1
         click_item(window, done)
         run_frames(qapp, 350)

@@ -7,7 +7,7 @@ Rectangle {
     required property string buttonPrefix
     signal chosen(string browser)
     implicitWidth: 390; implicitHeight: 42
-    radius: 8; color: theme.state.subtle
+    radius: 8; color: uiColors.subtle
     Accessible.role: Accessible.Grouping
     Accessible.name: i18n.messages["browser.choose_browser"]
     RowLayout {
@@ -28,9 +28,9 @@ Rectangle {
                     radius: 6
                     // Interpolate between opaque surfaces. Transparent black
                     // would darken the tab while it loses hover or selection.
-                    color: parent.selected ? theme.state.surface : parent.hovered ? theme.state.selection : tabs.color
+                    color: parent.selected ? uiColors.surface : parent.hovered ? uiColors.selection : tabs.color
                     border.width: parent.visualFocus ? 2 : parent.selected ? 1 : 0
-                    border.color: parent.visualFocus ? theme.state.accent : theme.state.stroke
+                    border.color: parent.visualFocus ? uiColors.accent : uiColors.stroke
                     Behavior on color { ColorAnimation { duration: motion.micro } }
                 }
                 onClicked: tabs.chosen(modelData)

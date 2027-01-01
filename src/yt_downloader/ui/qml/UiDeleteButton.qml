@@ -3,18 +3,18 @@ import QtQuick
 UiButton {
     id: control
     appearance: "danger"
-    icon.source: assetsBase + "icons/delete_regular.svg"
+    icon.source: iconsBase + "delete_regular.svg"
     icon.width: 17; icon.height: 17
     readonly property bool emphasized: enabled && (hovered || down || visualFocus)
-    palette.buttonText: !enabled ? theme.state.disabled : emphasized ? theme.state.danger : theme.state.text
+    palette.buttonText: !enabled ? uiColors.disabled : emphasized ? uiColors.danger : uiColors.text
     background: Rectangle {
         radius: 7
-        color: !control.enabled ? theme.state.subtle : control.emphasized
-             ? Qt.tint(theme.state.surface, Qt.alpha(theme.state.danger, control.down ? .13 : .06))
-             : theme.state.surface
+        color: !control.enabled ? uiColors.subtle : control.emphasized
+             ? Qt.tint(uiColors.surface, Qt.alpha(uiColors.danger, control.down ? .13 : .06))
+             : uiColors.surface
         border.width: control.visualFocus ? 2 : 1
-        border.color: control.visualFocus ? theme.state.accent : control.emphasized
-                    ? Qt.tint(theme.state.controlStroke, Qt.alpha(theme.state.danger, .4)) : theme.state.controlStroke
+        border.color: control.visualFocus ? uiColors.accent : control.emphasized
+                    ? Qt.tint(uiColors.controlStroke, Qt.alpha(uiColors.danger, .4)) : uiColors.controlStroke
         Behavior on color { ColorAnimation { duration: motion.micro } }
         Behavior on border.color { ColorAnimation { duration: motion.micro } }
         Rectangle {

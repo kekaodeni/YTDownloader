@@ -2,7 +2,6 @@ from dataclasses import replace
 from PySide6.QtCore import Qt, QPointF, QObject
 from PySide6.QtGui import QColor
 from PySide6.QtCore import QTimer
-from PySide6.QtQml import QQmlProperty
 from PySide6.QtTest import QTest
 import pytest
 from yt_downloader.core.models import TaskStatus
@@ -17,6 +16,12 @@ def prepare(window, tmp_path, qapp):
     return page
 
 
+def _has_selection_bar(row):
+    return any(child.isVisible() and child.opacity() > 0 and child.x() <= 4
+               and 0 < child.width() <= 4 and child.height() >= 10
+               for child in row.childItems())
+
+
 @pytest.mark.parametrize('mode', ['light', 'dark'])
 @pytest.mark.parametrize('managing', [False, True])
 def test_history_click_and_keyboard_selection_have_no_short_focus_strip(quick_window, tmp_path, qapp, mode, managing):
@@ -27,18 +32,60 @@ def test_history_click_and_keyboard_selection_have_no_short_focus_strip(quick_wi
     click_item(quick_window, row)
     run_frames(qapp, 180)
     assert page.state['checkedCount'] == int(managing)
-    assert QQmlProperty.read(row, 'border.width') == 1
+    assert row.property('highlighted') and row.property('groupStart')
+    assert not row.property('groupEnd')
+    second = find_item(quick_window, 'history-second')
+    assert second.property('groupEnd') and not second.property('groupStart')
+    assert abs(second.y() - row.y() - row.height() - 1) < 1
+    surface = find_item(quick_window, 'historyHighlight-first')
+    next_surface = find_item(quick_window, 'historyHighlight-second')
+    assert surface.isVisible() and not surface.property('focused')
+    assert surface.property('color').name() == quick_window.theme.state['selection'].lower()
+    assert surface.property('radius') > 0 and surface.x() > 0
+    assert surface.x() * 2 + surface.width() == row.width()
+    assert surface.y() > 0 and surface.y() + surface.height() < row.height()
+    assert next_surface.mapToScene(QPointF()).y() > surface.mapToScene(QPointF(0, surface.height())).y()
+    if managing:
+        click_item(quick_window, second)
+        run_frames(qapp, 180)
+        assert page.state['checkedCount'] == 2
+        for record in ('first', 'second'):
+            selected = find_item(quick_window, 'history-' + record)
+            check = find_item(quick_window, 'historySelect-' + record)
+            assert selected.property('highlighted')
+            assert check.isVisible() and check.property('checked')
+            assert find_item(quick_window, 'historyHighlight-' + record).property('color') == surface.property('color')
     for keyboard in (False, True):
         if keyboard:
             find_item(quick_window, 'historyList').forceActiveFocus()
             QTest.keyClick(quick_window.root, Qt.Key_Down)
             run_frames(qapp, 160)
+            assert next_surface.property('focused') and not surface.property('focused')
         for record in ('first', 'second'):
             candidate = find_item(quick_window, 'history-' + record)
+            assert not _has_selection_bar(candidate)
             strips = [child for child in candidate.childItems()
                       if child.isVisible() and 10 <= child.width() <= 32
                       and 1 <= child.height() <= 3 and child.y() >= candidate.height()-10]
             assert not strips
+    if managing:
+        # Previously, every checked row flashed a marker while returning to
+        # single selection, even though no marker was visible in batch mode.
+        counts = []
+
+        def count_bars():
+            counts.append(sum(_has_selection_bar(item) for item in (row, second)))
+
+        quick_window.root.afterAnimating.connect(count_bars)
+        try:
+            page.manage(False)
+            count_bars()
+            run_frames(qapp, 200)
+        finally:
+            quick_window.root.afterAnimating.disconnect(count_bars)
+        assert max(counts) == 0
+        assert second.property('highlighted') and not row.property('highlighted')
+        assert next_surface.property('color').name() == quick_window.theme.state['selection'].lower()
 
 
 def click_center(window, item, qapp):
@@ -189,12 +236,14 @@ def test_selected_outlines_survive_menu_confirm_and_cancel_every_frame(quick_win
     baseline = [row.property('color') for row in rows]
     click_item(quick_window, rows[0], Qt.RightButton)
     run_frames(qapp, 200)
-    assert all(QQmlProperty.read(row, 'border.width') == 1 for row in rows)
+    assert all(row.property('highlighted') for row in rows)
+    assert all(color == quick_window.theme.state['selection'] or color.name() == QColor(quick_window.theme.state['selection']).name()
+               for color in baseline)
     observations = []
     timer = QTimer()
     def capture():
         quick_window.grab()
-        observations.append([(QQmlProperty.read(row, 'border.width'), row.property('color')) for row in rows])
+        observations.append([(row.property('highlighted'), row.property('color')) for row in rows])
     timer.timeout.connect(capture); timer.start(8)
     try:
         click_item(quick_window, find_item(quick_window, 'historyContextDelete'))
@@ -206,7 +255,8 @@ def test_selected_outlines_survive_menu_confirm_and_cancel_every_frame(quick_win
         timer.stop()
     assert page.state['checkedCount'] == 3
     assert observations
-    assert all(width == 1 and color == baseline[i] for frame in observations for i,(width,color) in enumerate(frame))
+    assert all(selected and color == baseline[i] for frame in observations
+               for i, (selected, color) in enumerate(frame))
 
 
 def test_management_context_click_on_unselected_row_makes_it_the_only_delete_target(quick_window,tmp_path,qapp):

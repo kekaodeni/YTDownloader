@@ -5,7 +5,7 @@ UiCombo {
     readonly property var languages: i18n.languages
     property string pendingLocale: ""
     model: languages.map(function(language) { return language.name })
-    currentIndex: Math.max(0, languages.findIndex(function(language) { return language.locale === settings.state.language }))
+    valueIndex: Math.max(0, languages.findIndex(function(language) { return language.locale === settings.state.language }))
     function applyPendingLocale() {
         const locale = pendingLocale
         pendingLocale = ""

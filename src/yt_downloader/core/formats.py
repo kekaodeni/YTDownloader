@@ -10,6 +10,10 @@ from .models import CodecFormatVariant, CodecPreference, FormatOption, SizeKind
 from yt_downloader.services.format_resolver import YtDlpFormatResolver
 
 
+DOUYIN_SHARE_FORMAT = 'douyin-share'
+DOUYIN_WEB_PREFIX = 'douyin-web-'
+
+
 @dataclass(frozen=True, slots=True)
 class _BilibiliQualityTier:
     nominal_height: int
@@ -377,6 +381,15 @@ def normalize_formats(
                                        youtube=group_key[0] == "youtube")
         if option is None:
             continue
+        if extractor_key.casefold() == 'douyin' and option.video_format_id.startswith(DOUYIN_WEB_PREFIX):
+            # The player's 540p tier can be an actual 1024 x 576 stream.
+            tier = option.video_format_id.removeprefix(DOUYIN_WEB_PREFIX)
+            if tier.isdigit():
+                label = _quality_label(None, int(tier), option.fps)
+                if option.width and option.height and option.height > option.width:
+                    label += ' 竖屏'
+                option = replace(option, label=label, semantic_height=int(tier),
+                                 semantic_quality_source='douyin-res-enum')
         variants = []
         for preference in (CodecPreference.AV1, CodecPreference.VP9, CodecPreference.H264):
             alternate = resolver.resolve(preferred, audios, preference)

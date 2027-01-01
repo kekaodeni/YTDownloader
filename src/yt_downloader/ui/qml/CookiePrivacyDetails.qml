@@ -20,7 +20,7 @@ Item {
 
     Rectangle {
         width: parent.width; height: 1
-        color: theme.state.stroke
+        color: uiColors.stroke
     }
     component Topic: RowLayout {
         id: topic
@@ -32,7 +32,7 @@ Item {
         spacing: 10
         UiGlyph {
             Layout.alignment: Qt.AlignTop; Layout.topMargin: 1
-            name: topic.symbol; size: 18; tint: theme.state.accent
+            name: topic.symbol; size: 18; tint: uiColors.accent
         }
         ColumnLayout {
             Layout.fillWidth: true; Layout.minimumWidth: 0; spacing: 4
@@ -45,7 +45,7 @@ Item {
                 objectName: topic.labelName
                 Layout.fillWidth: true; Layout.minimumWidth: 0
                 text: i18n.messages[topic.key]
-                role: "Secondary"; color: theme.state.secondary
+                role: "Secondary"; color: uiColors.secondary
                 wrapMode: Text.Wrap; lineHeight: 1.22
             }
         }

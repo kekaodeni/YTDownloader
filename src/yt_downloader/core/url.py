@@ -34,16 +34,45 @@ def normalize_media_url(raw_url: str) -> str:
     if (parsed.scheme == "https" and parsed.port is None
             and parsed.hostname == "vod.sooplive.com" and soop_catch):
         return parsed._replace(path=f"/player/{soop_catch.group(1)}").geturl()
-    # Douyin's精选 modal links are only an alternate spelling for the normal
-    # video page. Leave all other paths, domains, and ambiguous IDs untouched.
-    if (parsed.scheme == "https" and parsed.port is None
-            and parsed.hostname in {"douyin.com", "www.douyin.com"}
-            and parsed.path == "/jingxuan"):
-        modal_ids = parse_qs(parsed.query, keep_blank_values=True).get("modal_id", [])
-        if len(modal_ids) == 1 and re.fullmatch(r"\d+", modal_ids[0]):
-            return f"https://www.douyin.com/video/{modal_ids[0]}"
+    if parsed.scheme == "https" and parsed.port is None:
+        if parsed.hostname in {"douyin.com", "www.douyin.com"}:
+            # Use one extractor for both routes. The returned item, not the
+            # spelling of the URL, determines whether this is a photo or video.
+            note = re.fullmatch(r"/note/([0-9]+)/?", parsed.path)
+            if note and not parsed.params:
+                return f"https://www.douyin.com/video/{note[1]}"
+            if parsed.path in {"", "/", "/jingxuan"} or parsed.path.startswith(("/user/", "/search/")):
+                ids = parse_qs(parsed.query, keep_blank_values=True).get("modal_id", [])
+                if len(ids) == 1 and re.fullmatch(r"[0-9]+", ids[0]):
+                    return f"https://www.douyin.com/video/{ids[0]}"
+        if parsed.hostname in {"www.iesdouyin.com", "www.douyin.com"}:
+            share = re.fullmatch(r"/share/(?:video|note)/([0-9]+)/?", parsed.path)
+            if share:
+                return f"https://www.douyin.com/video/{share[1]}"
     # Preserve meaningful query parameters and fragments for other extractors.
     return text
+
+
+def is_douyin_feed(value: str) -> bool:
+    """A feed URL alone never identifies the video visible in the browser."""
+    if 'douyin.com' not in value.lower():
+        return False
+    try:
+        parsed = urlparse(normalize_media_url(value))
+    except InvalidMediaUrl:
+        return False
+    return (parsed.hostname in {'douyin.com', 'www.douyin.com'} and parsed.port is None
+            and parsed.path in {'', '/', '/jingxuan', '/jingxuan/'})
+
+
+def douyin_share_input(text: str) -> str:
+    """Accept a mobile share message in the download box only, never guess between links."""
+    if '抖音' not in text or len(re.findall(r'https?://', text, re.I)) != 1:
+        return text
+    match = re.search(r'(?:^|[\s，。；：])'
+                      r'(https://v\.douyin\.com/[A-Za-z0-9_-]+/?)'
+                      r'(?=$|[\s，。；！])', text)
+    return match[1] if match else text
 
 
 _VIDEO_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")

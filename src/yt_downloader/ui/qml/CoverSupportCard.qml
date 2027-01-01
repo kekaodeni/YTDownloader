@@ -33,7 +33,7 @@ SettingCard {
             onClicked: coverSupport.open("setup")
         }
     }
-    Rectangle { Layout.fillWidth: true; implicitHeight: 1; Layout.topMargin: 5; color: theme.state.stroke }
+    Rectangle { Layout.fillWidth: true; implicitHeight: 1; Layout.topMargin: 5; color: uiColors.stroke }
     RowLayout {
         Layout.fillWidth: true; spacing: 12
         UiText {
@@ -43,7 +43,7 @@ SettingCard {
             readonly property string result: card.s.busy ? card.s.step : card.s.outcome
             text: card.s.status === "blocked" ? card.m["cover.blocked_detail"]
                 : card.m["support." + (result || "summary")] || ""
-            color: result === "verified" ? theme.state.success : theme.state.secondary
+            color: result === "verified" ? uiColors.success : uiColors.secondary
         }
         UiButton {
             objectName: "coverSupportRestore"

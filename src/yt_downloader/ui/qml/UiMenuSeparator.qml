@@ -6,5 +6,5 @@ MenuSeparator {
     rightPadding: 8
     topPadding: 4
     bottomPadding: 4
-    contentItem: Rectangle { implicitHeight: 1; color: theme.state.stroke }
+    contentItem: Rectangle { implicitHeight: 1; color: uiColors.stroke }
 }

@@ -29,7 +29,9 @@ class ProgressEventCoalescer(QObject):
             return
         self._pending[task_id] = progress
         if not self._timer.isActive():
-            self._timer.start(0)
+            # Limit repeat delivery to one sample per frame in a 60 Hz window.
+            # Stage changes and explicit discard are still immediate.
+            self._timer.start(16)
 
     @Slot(str)
     def discard(self, task_id):

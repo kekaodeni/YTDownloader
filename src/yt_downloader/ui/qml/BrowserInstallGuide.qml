@@ -27,11 +27,11 @@ ColumnLayout {
             Rectangle {
                 visible: step.number !== 3
                 x: 14; y: 34; height: Math.max(0, parent.height - 38); width: 1
-                color: theme.state.stroke
+                color: uiColors.stroke
             }
             Rectangle {
-                width: 30; height: 30; radius: 15; color: theme.state.selection
-                UiText { anchors.centerIn: parent; text: step.number; role: "CardTitle"; color: theme.state.accent }
+                width: 30; height: 30; radius: 15; color: uiColors.selection
+                UiText { anchors.centerIn: parent; text: step.number; role: "CardTitle"; color: uiColors.accent }
             }
         }
         ColumnLayout {
@@ -45,7 +45,7 @@ ColumnLayout {
             UiText {
                 objectName: step.instructionName
                 Layout.fillWidth: true; text: step.instructions; wrapMode: Text.Wrap
-                color: theme.state.secondary; lineHeight: 1.22
+                color: uiColors.secondary; lineHeight: 1.22
             }
             ColumnLayout {
                 id: contents
@@ -93,7 +93,7 @@ ColumnLayout {
     SettingCard {
         objectName: "guideDetails"
         Layout.fillWidth: true; Layout.topMargin: 8; expanded: guide.detailsOpen
-        UiText { Layout.fillWidth: true; text: i18n.messages["browser.guide_native"]; wrapMode: Text.Wrap; color: theme.state.secondary }
+        UiText { Layout.fillWidth: true; text: i18n.messages["browser.guide_native"]; wrapMode: Text.Wrap; color: uiColors.secondary }
         UiText { Layout.fillWidth: true; text: i18n.messages["browser.guide_troubleshoot"]; wrapMode: Text.Wrap }
         UiText { objectName: "guideLastLine"; Layout.fillWidth: true; text: i18n.messages["browser.guide_movement"]; wrapMode: Text.Wrap }
     }

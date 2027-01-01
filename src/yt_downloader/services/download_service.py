@@ -271,6 +271,7 @@ class DownloadService:
             progress_callback(DownloadProgress(request.task_id, TaskStatus.FETCHING_METADATA))
             media = MediaResolver(deno_path=self.deno_path, require_deno=self.require_tools,
                                   network_policy=self.network_policy, cookie_profile=request.cookie_profile,
+                                  cookie_enabled=request.cookie_profile is not None,
                                   metadata_language=request.metadata_language).fetch_metadata(
                                       request.video.url, cancel_event, include_thumbnail=False)
             options = media.audio_formats if request.media_mode == 'audio_only' else media.video_only_formats if request.media_mode == 'video_only' else media.formats
@@ -307,7 +308,7 @@ class DownloadService:
         )
         if cancel_event.is_set():
             raise OperationCancelled(context)
-        if self.require_tools:
+        if self.require_tools and request.media_mode != 'image':
             if not self.deno_path or not self.deno_path.is_file():
                 raise AppError("deno_missing", "缺少内置 Deno，无法开始下载。", "Deno not found", context)
             needs_ffmpeg = (request.format.requires_merge or request.use_native_format or request.audio_codec != 'original'
@@ -498,13 +499,27 @@ class DownloadService:
                                                      clock=self.clock) if request.clip_enabled else None
             with _interruptible_ytdlp_resources(cancel_event, context, section):
                 with self.ydl_factory(options) as ydl:
+                    if isinstance(ydl, ReadOnlyCookieYoutubeDL):
+                        ydl.cancel_event = cancel_event
+                        if request.video.extractor_key == 'Douyin':
+                            ydl.prepare_douyin_player(request.video.url, request.cookie_profile)
                     if request.embed_thumbnail and (request.video.canonical_thumbnail_url or request.video.collection_thumbnail_url):
                         from yt_downloader.services.collection_cover import CollectionCoverPP
                         ydl.add_post_processor(CollectionCoverPP(ydl, request.video.canonical_thumbnail_url,
                                                                  request.video.collection_thumbnail_url), when='video')
                     if section is not None:
                         section.proxies = getattr(ydl, 'proxies', None)
-                    exit_code = ydl.download([request.video.url])
+                    if request.media_mode == 'image':
+                        from yt_downloader.services.douyin_images import save_images
+
+                        def photo_progress(done, total):
+                            progress_callback(DownloadProgress(request.task_id, TaskStatus.DOWNLOADING_VIDEO,
+                                                               100.0 * done / total))
+                        photo_progress(0, request.video.image_count)
+                        save_images(ydl, request.video, final_path, cancel_event, photo_progress)
+                        exit_code = 0
+                    else:
+                        exit_code = ydl.download([request.video.url])
             if getattr(cancel_event, 'is_paused', lambda: False)() and not getattr(cancel_event, 'is_cancelled', lambda: False)():
                 raise OperationPaused(context)
             if cancel_event.is_set():
@@ -521,7 +536,8 @@ class DownloadService:
                 destination = ensure_unique_path(output_directory / f"{safe_stem}{final_path.suffix}")
 
             validator = self.media_validator
-            if validator is None and self.ffmpeg_path:
+            # Photo bytes are decoded before writing, including each ZIP entry.
+            if validator is None and self.ffmpeg_path and request.media_mode != 'image':
                 validator = lambda path: FfmpegService(ffmpeg_path=self.ffmpeg_path).has_media_streams(path, request.media_mode)
             if validator and not validator(final_path):
                 raise AppError(
@@ -590,6 +606,9 @@ class DownloadService:
                     raise OperationPaused(context) from None
                 cleanup_report = artifacts.cleanup()
                 raise OperationCancelled(context, cleanup_report) from None
+            if request.media_mode == 'image' and isinstance(exc, yt_dlp.utils.ExtractorError):
+                raise AppError('DOUYIN_IMAGES_UNAVAILABLE', '暂时无法保存该作品的图片，请重新解析。',
+                               'Douyin photo list or image data unavailable', context) from None
             technical = redact_sensitive(str(exc))
             code, user_message = _download_error(technical + '\n' + '\n'.join(ydl_logger.lines))
             raise AppError(
@@ -605,3 +624,7 @@ class DownloadService:
                     log_excerpt="\n".join(ydl_logger.lines),
                 ),
             ) from exc
+        finally:
+            # Photo files and interrupted ZIPs are always rebuilt on retry.
+            if request.media_mode == 'image' and artifacts.workspace.exists():
+                artifacts.cleanup()

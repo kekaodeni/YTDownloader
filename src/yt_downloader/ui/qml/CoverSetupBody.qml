@@ -13,15 +13,15 @@ ColumnLayout {
     UiText {
         Layout.fillWidth: true; wrapMode: Text.Wrap; lineHeight: 1.2
         text: panel.m[panel.restoring ? "support.undoDetail" : "support.summary"]
-        color: theme.state.secondary
+        color: uiColors.secondary
     }
     Rectangle {
         id: band
         Layout.fillWidth: true
         implicitHeight: detail.implicitHeight + 28
         radius: 10
-        readonly property color tone: panel.prompt || panel.s.busy ? theme.state.accent
-            : panel.success ? theme.state.success : theme.state.secondary
+        readonly property color tone: panel.prompt || panel.s.busy ? uiColors.accent
+            : panel.success ? uiColors.success : uiColors.secondary
         color: Qt.alpha(tone, .075)
         UiGlyph { x: 14; y: 15; size: 18; tint: band.tone; name: panel.success ? "check" : panel.prompt ? "shield" : "info" }
         ColumnLayout {
@@ -33,17 +33,17 @@ ColumnLayout {
             }
             UiText {
                 objectName: "supportDetail"; Layout.fillWidth: true; wrapMode: Text.Wrap
-                role: "Secondary"; color: theme.state.secondary; lineHeight: 1.2
+                role: "Secondary"; color: uiColors.secondary; lineHeight: 1.2
                 text: panel.s.busy ? panel.m["support." + panel.s.step] + (panel.s.step === "download" ? "  " + panel.s.percent + "%" : "")
                     : panel.s.outcome === "blocked" ? panel.m["cover.blocked_title"]
                     : panel.s.outcome ? panel.m["support." + panel.s.outcome]
                     : panel.m[panel.restoring ? "support.kept" : panel.installing ? "support.consent" : "support.scope"]
             }
             Rectangle {
-                Layout.fillWidth: true; implicitHeight: 4; radius: 2; color: theme.state.stroke
+                Layout.fillWidth: true; implicitHeight: 4; radius: 2; color: uiColors.stroke
                 visible: panel.s.busy && panel.s.step === "download"
                 Rectangle {
-                    height: parent.height; radius: 2; color: theme.state.accent
+                    height: parent.height; radius: 2; color: uiColors.accent
                     width: parent.width * panel.s.percent / 100
                     Behavior on width { NumberAnimation { duration: motion.fast; easing.type: motion.easing } }
                 }
@@ -54,7 +54,7 @@ ColumnLayout {
         Layout.fillWidth: true; spacing: 8
         visible: panel.prompt && panel.installing
         UiText {
-            Layout.fillWidth: true; wrapMode: Text.Wrap; role: "Caption"; color: theme.state.secondary
+            Layout.fillWidth: true; wrapMode: Text.Wrap; role: "Caption"; color: uiColors.secondary
             text: panel.m["support.scope"]
         }
         UiButton {

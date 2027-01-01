@@ -1,6 +1,6 @@
 from dataclasses import replace
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPointF, Qt
 from PySide6.QtGui import QColor, QGuiApplication, QPalette
 from yt_downloader.core.errors import AppError, CancellationCleanupReport
 from yt_downloader.core.models import DownloadProgress, DownloadProfile, DownloadResult, ParseState, TaskStatus
@@ -69,7 +69,7 @@ def test_advanced_clip_panel_is_collapsed_then_validates_immediately(quick_windo
     assert page.state['clipError'] == page._t('clip.end_after_duration')
 
 
-def test_advanced_options_disclosure_and_fresh_defaults(quick_window, qapp):
+def test_advanced_options_disclosure_and_fresh_defaults(quick_window, qapp, qtbot):
     from scripts.verify_quick_ui import sample_video
 
     page = quick_window.download_page
@@ -88,7 +88,12 @@ def test_advanced_options_disclosure_and_fresh_defaults(quick_window, qapp):
     from PySide6.QtTest import QSignalSpy, QTest
     clicks = QSignalSpy(header.clicked)
     quick_window.root.resize(1200, 1000)
-    run_frames(qapp, 160)
+    # The card clips its bottom edge during reveal. With both output fields
+    # present, a fixed delay could click below the visible part of the card.
+    card = find_item(quick_window, 'downloadPanel')
+    qtbot.waitUntil(lambda: card.property('reveal') == 1)
+    assert header.isVisible() and header.isEnabled()
+    assert header.mapToItem(card, QPointF(0, header.height())).y() <= card.height()
     click_item(quick_window, header)
     run_frames(qapp, 220)
     assert clicks.count() == 1
@@ -291,11 +296,10 @@ def test_task_card_pause_resume_and_cancel_have_real_button_states(quick_window,
     page.update_task(DownloadProgress(request.task_id, TaskStatus.DOWNLOADING_VIDEO, 25, 1, 4))
     qtbot.waitUntil(lambda: find_item(quick_window, 'taskPause-' + request.task_id).isVisible(), timeout=2000)
     pause = find_item(quick_window, 'taskPause-' + request.task_id)
-    cancel = find_item(quick_window, 'taskCancel-' + request.task_id)
-    assert pause.property('appearance') == 'normal' and cancel.property('appearance') == 'normal'
+    assert pause.property('appearance') == 'quiet'
+    assert find_item(quick_window, 'taskOptions-' + request.task_id).isVisible()
     assert find_item(quick_window, 'taskStatus-' + request.task_id).property('text') == '正在下载视频'
     assert pause.property('text') == '暂停'
-    assert cancel.property('text') == '取消'
     assert pause.isEnabled()
     with qtbot.waitSignal(page.pause_requested):
         page.taskAction(request.task_id, 'pause')
@@ -440,7 +444,9 @@ def test_input_method_preedit_commits_multilingual_filename(quick_window,qapp,tm
     from PySide6.QtCore import QCoreApplication
     from PySide6.QtGui import QInputMethodEvent
     quick_window.download_page.show_video(_request(tmp_path).video)
+    run_frames(qapp, 360)
     field=find_item(quick_window,'filenameInput')
+    assert field.isVisible()
     field.forceActiveFocus()
     field.setProperty('text','')
     preedit=QInputMethodEvent('zhongwen',[])

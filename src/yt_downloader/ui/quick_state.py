@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, Property, Qt, Signal, Slot
+from PySide6.QtQml import QQmlPropertyMap
 
 
 class ViewState(QObject):
@@ -10,14 +11,29 @@ class ViewState(QObject):
     def __init__(self, parent=None, **values):
         super().__init__(parent)
         self._state = values
+        self._fields = None
+
+    @Property(QObject, constant=True)
+    def fields(self):
+        """QML tracks each key separately; Python callers keep snapshot semantics."""
+        if self._fields is None:
+            self._fields = QQmlPropertyMap.create(self)
+            self._fields.insert(self._state)
+        return self._fields
 
     @Property('QVariantMap', notify=changed)
     def state(self):
         return dict(self._state)
 
     def update(self, **values):
-        if any(self._state.get(key) != value for key, value in values.items()):
-            self._state.update(values)
+        delta = {key: value for key, value in values.items()
+                 if key not in self._state or self._state[key] != value}
+        if delta:
+            self._state.update(delta)
+            if self._fields is not None:
+                # One consistent update, including when a binding reads a second
+                # key in response to a change of the first one.
+                self._fields.insert(delta)
             self.changed.emit()
 
 
@@ -56,6 +72,14 @@ class RowModel(QAbstractListModel):
         if previous != row:
             self.rows[index] = row
             self.dataChanged.emit(self.index(index), self.index(index), [self.ItemRole])
+
+    def prepend_many(self, rows):
+        """A run of new identities in display order, without resetting selection."""
+        if rows:
+            self.beginInsertRows(QModelIndex(), 0, len(rows) - 1)
+            self.rows[:0] = rows
+            self.endInsertRows()
+            self.countChanged.emit()
 
     def put(self, row, *, prepend=False):
         key = row['id']

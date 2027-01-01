@@ -7,8 +7,10 @@ Button {
     property string iconName: "settings"
     property string label: ""
     property bool expanded: false
+    property bool compact: false
 
     objectName: "advancedOptionsToggle"
+    leftPadding: compact ? 4 : 12; rightPadding: compact ? 4 : 12
     implicitHeight: 42
     implicitWidth: 260
     hoverEnabled: true
@@ -20,22 +22,22 @@ Button {
     Accessible.name: label
     Accessible.description: expanded ? i18n.messages["download.advanced_expanded"] : i18n.messages["download.advanced_collapsed"]
     background: Rectangle {
-        radius: 7
-        color: !control.enabled ? theme.state.subtle
-             : control.down ? theme.state.stroke
-             : control.hovered ? theme.state.subtle
-             : theme.state.surface
-        border.width: control.visualFocus ? 2 : 1
-        border.color: control.visualFocus ? theme.state.accent : theme.state.stroke
+        radius: uiSizes.controlRadius
+        color: !control.enabled ? uiColors.subtle
+             : control.down ? uiColors.stroke
+             : control.hovered ? uiColors.subtle
+             : uiColors.surface
+        border.width: control.visualFocus ? 2 : control.compact && !uiColors.highContrast ? 0 : 1
+        border.color: control.visualFocus ? uiColors.accent : uiColors.stroke
         Behavior on color { ColorAnimation { duration: motion.micro } }
     }
 
     contentItem: RowLayout {
-        spacing: 12
+        spacing: control.compact ? 8 : 12
         ToolButton {
             padding: 0; enabled: false; Accessible.ignored: true; background: null
-            icon.source: assetsBase + "icons/" + control.iconName + "_regular.svg"
-            icon.color: theme.state.text; icon.width: 18; icon.height: 18
+            icon.source: iconsBase + control.iconName + "_regular.svg"
+            icon.color: control.compact ? uiColors.muted : uiColors.text; icon.width: 18; icon.height: 18
             Layout.preferredWidth: 18
             Layout.preferredHeight: 18
             opacity: control.enabled ? 1 : 0.55
@@ -44,11 +46,12 @@ Button {
             Layout.fillWidth: true
             text: control.label
             role: "Button"
-            color: control.enabled ? theme.state.text : theme.state.disabled
+            color: control.enabled ? (control.compact ? uiColors.secondary : uiColors.text) : uiColors.disabled
             elide: Text.ElideRight
         }
         Image {
-            source: assetsBase + (theme.state.dark ? "icons/chevron_down_dark.svg" : "icons/chevron_down_light.svg")
+            visible: !control.compact
+            source: iconsBase + (uiColors.dark ? "chevron_down_dark.svg" : "chevron_down_light.svg")
             sourceSize.width: 14
             sourceSize.height: 14
             Layout.preferredWidth: 14

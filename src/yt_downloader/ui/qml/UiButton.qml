@@ -15,7 +15,7 @@ Button {
     font.family: theme.fontFamily("Button", text)
     font.pointSize: theme.fontSize("Button")
     font.weight: theme.fontWeight("Button")
-    palette.buttonText: !enabled ? theme.state.disabled : appearance === "primary" ? theme.state.onAccent : (appearance === "danger" || appearance === "destructive") ? theme.state.danger : selected ? theme.state.accent : theme.state.text
+    palette.buttonText: !enabled ? uiColors.disabled : appearance === "primary" ? uiColors.primaryText : (appearance === "danger" || appearance === "destructive") ? uiColors.danger : selected ? uiColors.accent : uiColors.text
     Behavior on palette.buttonText { ColorAnimation { duration: motion.micro } }
     icon.width: 20
     icon.height: 20
@@ -27,23 +27,23 @@ Button {
     scale: down ? motion.pressedScale : 1
     Behavior on scale { NumberAnimation { duration: control.down ? motion.press : motion.release; easing.type: motion.easing } }
     background: Rectangle {
-        radius: 7
+        radius: uiSizes.controlRadius
         readonly property bool quiet: control.appearance === "quiet" || control.appearance === "nav"
         // Keep RGB opaque; animate coverage separately to avoid a black midpoint.
-        opacity: quiet && control.enabled && !control.selected && !control.down && !control.hovered && !control.visualFocus ? 0 : 1
+        opacity: quiet && !control.selected && !control.down && !control.hovered && !control.visualFocus ? 0 : 1
         Behavior on opacity { NumberAnimation { duration: motion.micro } }
-        color: !control.enabled ? theme.state.subtle
-             : control.appearance === "destructive" ? Qt.tint(theme.state.elevated, Qt.alpha(theme.state.danger, control.down ? .21 : control.hovered ? .15 : .09))
-             : control.appearance === "primary" ? (control.down ? theme.state.accentPressed : control.hovered ? theme.state.accentHover : theme.state.accent) : control.selected ? theme.state.selection : control.down ? theme.state.stroke : control.hovered ? theme.state.subtle : quiet ? theme.state.subtle : theme.state.surface
+        color: !control.enabled ? uiColors.subtle
+             : control.appearance === "destructive" ? Qt.tint(uiColors.elevated, Qt.alpha(uiColors.danger, control.down ? .21 : control.hovered ? .15 : .09))
+             : control.appearance === "primary" ? (control.down ? uiColors.primaryPressed : control.hovered ? uiColors.primaryHover : uiColors.primary) : control.selected ? uiColors.selection : control.down ? uiColors.stroke : control.hovered ? uiColors.subtle : quiet ? uiColors.subtle : uiColors.surface
         border.width: control.visualFocus ? 2 : control.appearance === "normal" || control.appearance === "danger" ? 1 : 0
-        border.color: control.visualFocus ? theme.state.accent
-                    : control.enabled && control.hovered ? Qt.tint(theme.state.controlStroke, Qt.alpha(theme.state.accent, .32))
-                    : theme.state.controlStroke
+        border.color: control.visualFocus ? uiColors.accent
+                    : control.enabled && control.hovered ? Qt.tint(uiColors.controlStroke, Qt.alpha(uiColors.accent, .32))
+                    : uiColors.controlStroke
         Rectangle {
             visible: !parent.quiet && control.enabled && control.appearance !== "destructive"
             anchors.bottom: parent.bottom; anchors.horizontalCenter: parent.horizontalCenter
             height: 1; width: Math.max(0, parent.width - 7)
-            color: control.appearance === "primary" ? Qt.alpha(theme.state.onAccent, .22) : Qt.alpha(theme.state.text, .1)
+            color: control.appearance === "primary" ? Qt.alpha(uiColors.primaryText, .18) : Qt.alpha(uiColors.text, .1)
         }
         Behavior on border.color { ColorAnimation { duration: motion.micro } }
         Behavior on color { ColorAnimation { duration: motion.micro } }

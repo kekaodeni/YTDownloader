@@ -16,17 +16,23 @@ from yt_downloader.core.models import DownloadRequest
 
 
 def test_inline_configuration_shares_task_list_with_sticky_action(quick_window, qapp):
+    # Exercise the sticky footer in the narrow layout where it is used.
+    quick_window.root.resize(500, 560)
     page = quick_window.download_page
-    add_anchor_test_tasks(page)
+    add_anchor_test_tasks(page, count=8)
     run_frames(qapp)
     tasks = find_item(quick_window, 'taskList')
     tasks.setProperty('contentY', 45)
     assert tasks.property('contentY') == 45
     page.show_video(sample_video())
     page.setAdvancedToggle('advancedExpanded', True)
+    # Keep the natural submit position below the viewport for the full 88px.
+    page.setAdvancedToggle('clipEnabled', True)
     run_frames(qapp, 360)
     view = find_item(quick_window, 'taskList')
     button = find_item(quick_window, 'downloadButton')
+    assert find_item(quick_window, 'resultFooter').isVisible()
+    assert find_item(quick_window, 'downloadPanel').property('pinFooter')
     y = scene_y(button)
     view.setProperty('contentY', view.property('originY') + 88)
     run_frames(qapp, 80)
@@ -36,9 +42,9 @@ def test_inline_configuration_shares_task_list_with_sticky_action(quick_window, 
     assert scene_y(button) + button.height() <= quick_window.root.height()
 
 
-def add_anchor_test_tasks(page):
+def add_anchor_test_tasks(page, count=3):
     video = sample_video()
-    for index in range(3):
+    for index in range(count):
         page.add_task(DownloadRequest(f'anchor-{index}', video, video.formats[0], Path(page.state['directory']), 'anchor'))
 
 
@@ -52,6 +58,59 @@ def scroll_to(window, item, offset=100):
     maximum = origin + max(0, view.property('contentHeight') - view.height())
     desired = view.property('contentY') + scene_y(item) - scene_y(view) - offset
     view.setProperty('contentY', max(origin, min(maximum, desired)))
+
+
+@pytest.mark.parametrize('size, inline, pinned', [
+    ((1200, 800), True, False),
+    ((900, 960), False, False),
+    ((500, 560), False, True),
+])
+def test_advanced_disclosure_keeps_download_action_and_format_columns(quick_window, qapp, qtbot, size, inline, pinned):
+    w = quick_window
+    w.root.resize(*size)
+    page = w.download_page
+    page.show_video(sample_video())
+    add_anchor_test_tasks(page, count=3)
+    card = find_item(w, 'downloadPanel')
+    panel = find_item(w, 'advancedOptionsPanel')
+    toggle = find_item(w, 'advancedOptionsToggle')
+    action = find_item(w, 'downloadButton')
+    viewport = find_item(w, 'taskList')
+    controls = [action, find_item(w, 'modeCombo'), find_item(w, 'formatCombo')]
+    qtbot.waitUntil(lambda: card.property('reveal') == 1)
+    assert card.property('inlineAction') == inline and card.property('pinFooter') == pinned
+    if pinned:
+        # The reveal can reach 1 before the ListView commits its new origin.
+        qtbot.waitUntil(lambda: not card.property('anchorController').property('pending'))
+        scroll_to(w, toggle, 80)
+        assert scene_y(toggle) - scene_y(viewport) == pytest.approx(80, abs=1)
+    run_frames(qapp, 120)
+    slot = action.parentItem()
+    frames = []
+
+    def record():
+        frames.append((action.parentItem(), [
+            (c.mapToScene(QPointF()).x(), scene_y(c), c.width(), c.height()) for c in controls
+        ]))
+
+    record()
+    assert scene_y(viewport) <= scene_y(action)
+    assert scene_y(action) + action.height() <= scene_y(viewport) + viewport.height()
+    w.root.afterAnimating.connect(record)
+    try:
+        for expanded in (True, False):
+            click_item(w, toggle)
+            assert page.state['advancedExpanded'] == expanded
+            qtbot.waitUntil(lambda: panel.property('expansion') == int(expanded), timeout=2000)
+            run_frames(qapp, 80)
+            record()
+    finally:
+        w.root.afterAnimating.disconnect(record)
+    assert len(frames) > 3
+    for parent, bounds in frames:
+        assert parent == slot
+        for actual, initial in zip(bounds, frames[0][1]):
+            assert actual == pytest.approx(initial, abs=.5)
 
 
 def test_local_expansion_keeps_header_visual_anchor(quick_window, qapp):
@@ -121,13 +180,29 @@ def test_bottom_mutation_preserves_bottom_in_every_rendered_frame(quick_window, 
     page = quick_window.download_page
     quick_window.theme.set_mode(theme)
     page.show_video(sample_video())
-    add_anchor_test_tasks(page)
+    # Compact cards leave the button visible with just three tasks. Exercise
+    # a real off-screen mutation here, and visible controls separately below.
+    add_anchor_test_tasks(page, count=8)
     page.setAdvancedToggle('advancedExpanded', field == 'clipEnabled' or not enabled)
     page.setAdvancedToggle('clipEnabled', not enabled if field == 'clipEnabled' else True)
-    run_frames(qapp, 400)
     view = find_item(quick_window, 'taskList')
-    view.setProperty('contentY', view.property('originY') + view.property('contentHeight') - view.height())
+    panel = find_item(quick_window, 'downloadPanel')
+    advanced = find_item(quick_window, 'advancedOptionsPanel')
+    # Do not start measuring while the initial reveal changes the scroll range.
+    run_frames(qapp, 400)
+    for _ in range(20):
+        if (panel.property('reveal') == 1
+                and advanced.property('expansion') == int(page.state['advancedExpanded'])):
+            break
+        run_frames(qapp, 40)
+    assert panel.property('reveal') == 1
+    # The user action releases the initial header positioning, unlike a raw
+    # contentY assignment while ListView is polishing its last frame.
+    view.forceActiveFocus()
+    run_frames(qapp, 80)
+    QTest.keyClick(quick_window.root, Qt.Key_End)
     run_frames(qapp, 60)
+    assert abs(view.property('contentHeight') - (view.property('contentY') - view.property('originY')) - view.height()) < 2
     observations = []
     timer = QTimer()
     def capture():
@@ -138,6 +213,8 @@ def test_bottom_mutation_preserves_bottom_in_every_rendered_frame(quick_window, 
     timer.start(5)
     try:
         item = find_item(quick_window, 'advancedOptionsToggle' if field == 'advancedExpanded' else 'clipEnabled')
+        assert scene_y(item) < scene_y(view)
+        assert scene_y(find_item(quick_window, 'taskQueueBar')) == pytest.approx(scene_y(view), abs=1)
         if field == 'advancedExpanded':
             QMetaObject.invokeMethod(item, 'clicked', Qt.DirectConnection)
         else:
@@ -190,14 +267,21 @@ def test_removing_last_task_preserves_or_smoothly_follows_disclosure(quick_windo
 @pytest.mark.parametrize('field', ['advancedExpanded', 'clipEnabled'])
 @pytest.mark.parametrize('extractor', ['Youtube', 'BiliBili'])
 @pytest.mark.parametrize('theme', ['light', 'dark'])
-def test_every_rendered_toggle_frame_keeps_card_and_anchor(quick_window, qapp, field, extractor, theme):
+def test_every_rendered_toggle_frame_keeps_card_and_anchor(quick_window, qapp, qtbot, field, extractor, theme):
     page = quick_window.download_page
     quick_window.theme.set_mode(theme)
     page.show_video(replace(sample_video(), extractor_key=extractor))
-    add_anchor_test_tasks(page)
+    # Enough rows below the compact card to exercise a genuine mid-list anchor.
+    add_anchor_test_tasks(page, count=7)
     if field == 'clipEnabled':
         page.setAdvancedToggle('advancedExpanded', True)
-    run_frames(qapp)
+    # Initial card reveal and delegate creation can take more than 280ms on
+    # software renderers. Measure the disclosure itself from a settled frame.
+    initial_panel = find_item(quick_window, 'downloadPanel')
+    initial_options = find_item(quick_window, 'advancedOptionsPanel')
+    qtbot.waitUntil(lambda: initial_panel.property('reveal') == 1
+                    and initial_options.property('expansion') == int(field == 'clipEnabled'))
+    run_frames(qapp, 80)
     item = find_item(quick_window, 'advancedOptionsToggle' if field == 'advancedExpanded' else 'clipEnabled')
     scroll_to(quick_window, item)
     run_frames(qapp, 50)
@@ -350,15 +434,16 @@ def test_empty_task_disclosure_has_no_instant_jump(quick_window, qapp, field, af
     assert 0 <= view.property('contentY') - view.property('originY') <= max(0, view.property('contentHeight') - view.height()) + 1
 
 
-def test_one_task_reopening_advanced_at_bottom_keeps_button_in_reach(quick_window, qapp):
+@pytest.mark.parametrize('count', [1, 3])
+def test_short_queue_reopening_advanced_at_bottom_keeps_button_in_reach(quick_window, qapp, count):
     page = quick_window.download_page
     video = sample_video()
     page.show_video(video)
-    page.add_task(DownloadRequest('one', video, video.formats[0], Path(page.state['directory']), 'one'))
+    add_anchor_test_tasks(page, count=count)
     run_frames(qapp, 420)
     view = find_item(quick_window, 'taskList')
     toggle = find_item(quick_window, 'advancedOptionsToggle')
-    view.setProperty('contentY', view.property('originY') + view.property('contentHeight') - view.height())
+    view.setProperty('contentY', view.property('originY') + max(0, view.property('contentHeight') - view.height()))
     run_frames(qapp, 70)
     position = toggle.mapToScene(QPointF(toggle.width() / 2, toggle.height() / 2)).toPoint()
     assert scene_y(view) < position.y() < scene_y(view) + view.height()

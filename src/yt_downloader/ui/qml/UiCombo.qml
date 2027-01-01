@@ -4,6 +4,10 @@ import QtQuick.Layouts
 
 ComboBox {
     id: control
+    // Qt resets currentIndex when a translated string-list model is replaced.
+    // Re-evaluate the presentation index even when only the labels changed.
+    property int valueIndex: 0
+    currentIndex: model && count > 0 ? valueIndex : -1
     implicitHeight: 40
     implicitWidth: 200
     leftPadding: 12
@@ -26,7 +30,8 @@ ComboBox {
     }
     contentItem: UiText {
         text: control.displayText
-        color: control.enabled ? theme.state.text : theme.state.disabled
+        font.pointSize: control.flat ? 11.25 : control.font.pointSize
+        color: control.enabled ? uiColors.text : uiColors.disabled
         elide: Text.ElideRight
     }
     indicator: Image {
@@ -34,9 +39,10 @@ ComboBox {
         x: control.width - 27; y: (control.height - height) / 2
         rotation: control.popup.visible ? 180 : 0
         Behavior on rotation { NumberAnimation { duration: motion.reduced ? 0 : motion.popup; easing.type: motion.easing } }
-        source: assetsBase + "icons/chevron_down_" + (theme.state.dark ? "dark" : "light") + ".svg"
+        source: iconsBase + "chevron_down_" + (uiColors.dark ? "dark" : "light") + ".svg"
     }
     background: UiInputFrame {
+        flat: control.flat
         focused: control.visualFocus || control.popup.visible
         interactive: control.enabled
         hovered: control.hovered
@@ -56,7 +62,7 @@ ComboBox {
         readonly property bool selectedOption: control.currentIndex === index
         contentItem: RowLayout {
             spacing: 8
-            UiText { text: "\u2713"; color: theme.state.accent; Layout.preferredWidth: 16; horizontalAlignment: Text.AlignHCenter; opacity: control.currentIndex === index ? 1 : 0; Accessible.ignored: true }
+            UiText { text: "\u2713"; color: uiColors.accent; Layout.preferredWidth: 16; horizontalAlignment: Text.AlignHCenter; opacity: control.currentIndex === index ? 1 : 0; Accessible.ignored: true }
             UiText { Layout.fillWidth: true; text: modelData; elide: Text.ElideRight }
         }
         background: Rectangle {
@@ -65,8 +71,8 @@ ComboBox {
             // intermediate frame on both entry and exit. Match its surface.
             // The checkmark keeps the committed value visible while keyboard
             // navigation previews another row with the single blue highlight.
-            color: parent.highlighted || (control.highlightedIndex < 0 && parent.selectedOption) ? theme.state.selection
-                   : optionHover.hovered ? theme.state.subtle : theme.state.elevated
+            color: parent.highlighted || (control.highlightedIndex < 0 && parent.selectedOption) ? uiColors.selection
+                   : optionHover.hovered ? uiColors.subtle : uiColors.elevated
             Behavior on color { ColorAnimation { duration: motion.micro; easing.type: motion.easing } }
         }
     }
@@ -76,7 +82,7 @@ ComboBox {
         width: control.width
         padding: 6
         implicitHeight: Math.min(contentItem.implicitHeight + 12, 280)
-        background: Rectangle { color: theme.state.elevated; radius: 10; border.color: theme.state.stroke }
+        background: Rectangle { color: uiColors.elevated; radius: 10; border.color: uiColors.stroke }
         contentItem: ListView {
             id: options
             objectName: "options-" + control.objectName

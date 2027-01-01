@@ -2,9 +2,9 @@ import QtQuick
 
 Text {
     property string role: "Body"
-    color: theme.state.text
+    color: uiColors.text
     font.family: theme.fontFamily(role, text)
-    font.pointSize: theme.fontSize(role)
+    font.pointSize: role === "PageTitle" ? 21 : theme.fontSize(role)
     font.weight: theme.fontWeight(role)
     textFormat: Text.PlainText
     renderType: Text.QtRendering

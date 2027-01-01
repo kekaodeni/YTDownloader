@@ -4,21 +4,23 @@
 
 **Download videos, audio, covers and subtitles on Windows 11.**
 
-**[Download for Windows x64 · v0.8.0](https://github.com/kekaodeni/YTDownloader/releases/download/v0.8.0/YTDownloader-0.8.0-win64.zip)** · [简体中文](README.zh-CN.md) · [Release notes and checksums](https://github.com/kekaodeni/YTDownloader/releases/tag/v0.8.0) · [All releases](https://github.com/kekaodeni/YTDownloader/releases)
+**[Download for Windows x64 · v0.9.0](https://github.com/kekaodeni/YTDownloader/releases/download/v0.9.0/YTDownloader-0.9.0-win64.zip)** · [简体中文](README.zh-CN.md) · [Release notes and checksums](https://github.com/kekaodeni/YTDownloader/releases/tag/v0.9.0) · [All releases](https://github.com/kekaodeni/YTDownloader/releases)
 
 Preview the available formats, pick individual episodes or save a clip. YTDownloader brings [yt-dlp](https://github.com/yt-dlp/yt-dlp) and FFmpeg together in a desktop app with light and dark themes and ten interface languages.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/v0.8.0-en-US-dark.png">
-  <img src="docs/images/v0.8.0-en-US-light.png" alt="YTDownloader showing a sample video, format choices and a download in progress" width="1000">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/v0.9.0-en-US-dark.png">
+  <img src="docs/images/v0.9.0-en-US-light.png" alt="YTDownloader showing a sample video, format choices and the download queue" width="1000">
 </picture>
+
+**New in v0.9.0** · Check sign-in status beside the link, edit the file name directly and see combined download speed above the queue. Playlists now queue in the background. You can also save Douyin photo posts and switch themes from the sidebar.
 
 ## Get started
 
 1. Extract the **entire** Windows x64 ZIP into a writable folder. Launch `YTDownloader.exe`. Python, yt-dlp, Deno, FFmpeg and ffprobe are included.
 2. Press **Ctrl+L**, paste a video, playlist or collection URL and click **Parse**. Select the items, format, quality and available subtitles.
-3. Choose the file name and destination. Use **Advanced options** for clips and post-processing, then click **Start download**.
-4. Right-click anywhere on a task for available actions. Press **Ctrl+F** in History to find a previous download.
+3. Choose the destination. For a single download, press **F2** to edit the file name. Use **Advanced options** for clips and post-processing, then click **Start download**.
+4. Right-click a task for available actions. Use the checklist above the queue for batch actions and **Esc** to leave selection mode. Press **Ctrl+F** in History to find a previous download.
 
 The portable app stores settings and history in your Windows account’s local app data. When upgrading manually, close the app and extract the new version into a separate folder. The executables do not carry a Windows Authenticode signature, so Windows may show an unknown publisher prompt.
 
@@ -59,13 +61,19 @@ The extension sends only the HTTP(S) URL you select through local Native Messagi
 
 ### Accounts and privacy
 
-If a site requires sign-in, add your own browser or `cookies.txt` source under **Settings → Accounts and cookies**. Turn on **Use cookies** for the task. A successful parse alone does not confirm a valid session or access to every quality level.
+If a site requires sign-in, use the gear beside **Use cookies** to choose a browser or `cookies.txt` source. Enable cookies before parsing. Only a confirmed sign-in gets a check mark. If Bilibili falls back to guest access, a warning explains that some qualities may be unavailable.
 
 Settings store source references and site matching rules. Keep your cookies, browser profile and sensitive logs private. The extension does not read cookies or send browsing history. [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 ## Site support
 
 YTDownloader includes additional support for YouTube videos and playlists, Bilibili episodes and collections, X videos, Douyin links, Huya VOD and SOOP / AfreecaTV. Other sites depend on the installed yt-dlp extractor. Access can vary with account permissions, region, DRM, network conditions and site changes.
+
+### Douyin videos and photos
+
+- **Copy a link to one post.** Use **Share → Copy link**. Short links, `/video/`, `/note/` and pages with a single `modal_id` on supported routes can identify a post. The recommendation feed alone cannot.
+- **Video quality** depends on what Douyin returns. The app may query the player in a temporary Edge or Chrome session. With cookies enabled, it can use matching Douyin cookies from your selected source, including Firefox. A share-only version may carry a watermark. If the selected player quality becomes unavailable, parse again to choose another.
+- **Photo posts** save as a single image or a ZIP containing the photos in post order. Background music is excluded.
 
 Save only content you have permission to use. This project is independent of the supported sites.
 

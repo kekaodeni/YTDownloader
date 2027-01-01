@@ -13,7 +13,7 @@ ColumnLayout {
         objectName: "coverProviderNotice"
         Layout.fillWidth: true; visible: !!controls.s.icaros
         implicitHeight: noticeText.implicitHeight + 22
-        readonly property color ink: theme.state.dark ? "#FFC676" : "#96550B"
+        readonly property color ink: uiColors.dark ? "#FFC676" : "#96550B"
         color: Qt.alpha(ink, .09); radius: 9
         UiGlyph { x: 12; y: 12; name: "info"; size: 18; tint: providerNotice.ink }
         ColumnLayout {
@@ -26,7 +26,7 @@ ColumnLayout {
             }
             UiText {
                 objectName: "coverProviderDetail"
-                Layout.fillWidth: true; role: "Caption"; color: theme.state.secondary; wrapMode: Text.Wrap
+                Layout.fillWidth: true; role: "Caption"; color: uiColors.secondary; wrapMode: Text.Wrap
                 text: i18n.messages[controls.s.icaros === "blocked" ? "cover.blocked_detail" : "cover.system_detail"]
             }
         }
@@ -46,7 +46,7 @@ ColumnLayout {
                 objectName: "coverPreview"; anchors.centerIn: parent
                 width: Math.min(parent.width, parent.height * (controls.s.previewRatio || (16 / 9)))
                 height: width / (controls.s.previewRatio || (16 / 9))
-                imageFillMode: Image.PreserveAspectFit; surround: theme.state.elevated
+                imageFillMode: Image.PreserveAspectFit; surround: uiColors.elevated
                 source: controls.s.preview || ""
                 placeholder: controls.s.previewText || ""
             }
@@ -59,7 +59,7 @@ ColumnLayout {
                 width: Math.min(parent.width, parent.height * sourceAspectRatio)
                 height: width / sourceAspectRatio
                 decodeExtent: parent.width
-                imageFillMode: Image.PreserveAspectFit; surround: theme.state.elevated
+                imageFillMode: Image.PreserveAspectFit; surround: uiColors.elevated
                 source: controls.s.explorerPreview || ""
             }
         }
@@ -73,7 +73,7 @@ ColumnLayout {
                 required property string modelData
                 Layout.fillWidth: true; Layout.preferredWidth: 1
                 horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap
-                text: i18n.messages[modelData]; role: "Caption"; color: theme.state.secondary
+                text: i18n.messages[modelData]; role: "Caption"; color: uiColors.secondary
             }
         }
     }
@@ -90,24 +90,24 @@ ColumnLayout {
             onMoved: controls.session.setTimestamp(value)
             background: Rectangle {
                 x: seek.leftPadding; y: (seek.height - height) / 2
-                width: seek.availableWidth; height: 4; radius: 2; color: theme.state.stroke
-                Rectangle { width: seek.visualPosition * parent.width; height: parent.height; radius: 2; color: theme.state.accent }
+                width: seek.availableWidth; height: 4; radius: 2; color: uiColors.stroke
+                Rectangle { width: seek.visualPosition * parent.width; height: parent.height; radius: 2; color: uiColors.accent }
             }
             handle: Rectangle {
                 x: seek.leftPadding + seek.visualPosition * (seek.availableWidth - width)
                 y: (seek.height - height) / 2; width: 20; height: 20; radius: 10
-                color: theme.state.elevated
-                border.color: seek.visualFocus ? theme.state.accent : theme.state.controlStroke
+                color: uiColors.elevated
+                border.color: seek.visualFocus ? uiColors.accent : uiColors.controlStroke
                 Rectangle {
                     anchors.centerIn: parent; width: seek.pressed ? 8 : seek.hovered ? 14 : 11
-                    height: width; radius: width / 2; color: theme.state.accent
+                    height: width; radius: width / 2; color: uiColors.accent
                     Behavior on width { NumberAnimation { duration: motion.fast; easing.type: motion.easing } }
                 }
             }
         }
         RowLayout {
             Layout.fillWidth: true; spacing: 10
-            UiText { Layout.fillWidth: true; text: controls.s.durationText || ""; role: "Caption"; color: theme.state.muted; wrapMode: Text.Wrap }
+            UiText { Layout.fillWidth: true; text: controls.s.durationText || ""; role: "Caption"; color: uiColors.muted; wrapMode: Text.Wrap }
             UiText { text: i18n.messages["cover.time_seconds"]; role: "Caption" }
             UiField {
                 objectName: "coverTimestamp"; Layout.preferredWidth: 108

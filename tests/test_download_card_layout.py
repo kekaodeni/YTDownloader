@@ -1,13 +1,47 @@
 from dataclasses import replace
 
 import pytest
-from PySide6.QtCore import QPointF
+from PySide6.QtCore import QBuffer, QIODevice, QPointF, Qt
+from PySide6.QtTest import QTest
+from PySide6.QtGui import QAccessible, QImage
 
 from conftest import click_item, find_item, run_frames
 from test_download_service import _request
 from yt_downloader.core.models import DownloadProgress, DownloadResult, TaskStatus
 from yt_downloader.services.download_speed import DownloadSpeedEstimator
 from yt_downloader.ui.quick_download import TaskPresentation
+
+
+def test_portrait_cover_fits_result_and_queue_without_resizing_rows(quick_window, qapp, qtbot, tmp_path):
+    window = quick_window
+    window.root.resize(1200, 800)
+    page = window.download_page
+    request = _request(tmp_path)
+    image = QImage(90, 120, QImage.Format.Format_RGB32)
+    image.fill(0xff23568a)
+    data = QBuffer()
+    assert data.open(QIODevice.OpenModeFlag.WriteOnly)
+    assert image.save(data, "PNG")
+    portrait = replace(request.video, thumbnail_bytes=bytes(data.data()))
+
+    def assert_uncropped(name):
+        holder = find_item(window, name)
+        qtbot.waitUntil(lambda: holder.property("sourceAspectRatio") < 1, timeout=5000)
+        picture = next(child for child in holder.childItems()
+                       if (child.property("paintedHeight") or 0) > 0 and child.property("source"))
+        assert picture.property("paintedHeight") <= holder.height() + 1
+        assert picture.property("paintedWidth") <= holder.width() + 1
+        assert picture.property("paintedWidth") / picture.property("paintedHeight") == pytest.approx(.75, abs=.01)
+
+    page.show_video(portrait)
+    run_frames(qapp, 360)
+    assert_uncropped("resultCover")
+    page.setPanelOpen(False)
+    page.add_task(replace(request, task_id="empty"))
+    page.add_task(replace(request, video=portrait, task_id="portrait"))
+    run_frames(qapp, 420)
+    assert_uncropped("taskCover-portrait")
+    assert find_item(window, "task-portrait").height() == find_item(window, "task-empty").height()
 
 
 def test_eta_uses_measured_rate_after_slow_start_and_resets_on_component_change(tmp_path):
@@ -65,6 +99,8 @@ def test_independent_cards_and_action_pairs(quick_window, qapp, tmp_path, width,
         return item.mapToScene(QPointF())
 
     first, second = (find_item(w, 'task-' + key) for key in ('done', 'live'))
+    assert find_item(w, 'taskList').height() > w.root.height() / 2
+    assert pos(first).y() + first.height() < w.root.height()
     assert '/' not in find_item(w, 'taskBytes-done').property('text')
     done_color = find_item(w, 'taskProgress-done').property('fillColor')
     active_color = find_item(w, 'taskProgress-live').property('fillColor')
@@ -72,18 +108,28 @@ def test_independent_cards_and_action_pairs(quick_window, qapp, tmp_path, width,
     # The newer task keeps its position through pause and cancellation.
     assert pos(second).y() + second.height() < pos(first).y()
     newest_y = pos(second).y()
-    for left, right in (('Open-done', 'Folder-done'), ('Pause-live', 'Cancel-live')):
-        a, b = (find_item(w, 'task' + key) for key in (left, right))
-        assert pos(a).y() == pos(b).y()
-        assert pos(b).x() - pos(a).x() - a.width() == pytest.approx(8, abs=1)
-        assert a.width() == pytest.approx(b.width(), abs=1)
-        for button in (a, b):
-            label = button.property('contentItem')
-            assert label.property('paintedHeight') <= button.height()
-            assert label.property('paintedWidth') <= button.width()
-            if locale == 'zh-CN':
-                assert label.property('lineCount') == 1
-        assert pos(b).x() + b.width() == pytest.approx(pos(first).x() + first.width() - 14, abs=1)
+    # Keep one primary action, and put the secondary command in the same
+    # accessible menu as keyboard and right-click navigation.
+    for primary, secondary in (('Folder-done', 'open'), ('Pause-live', 'cancel')):
+        key = primary.split('-')[-1]
+        button = find_item(w, 'task' + primary)
+        menu = find_item(w, 'taskOptions-' + key)
+        assert button.isVisible() and menu.isVisible()
+        assert abs(pos(menu).y() - pos(button).y()) < 1
+        assert 0 < pos(menu).x() - pos(button).x() - button.width() <= 10
+        assert button.width() == pytest.approx(menu.width(), abs=1)
+        assert button.property('hint') == button.property('text')
+        for control in (button, menu):
+            assert 32 <= control.width() <= 40 and control.height() >= 32
+            assert QAccessible.queryAccessibleInterface(control).text(QAccessible.Text.Name) == control.property('hint')
+        assert pos(menu).x() + menu.width() == pytest.approx(pos(first).x() + first.width() - 14, abs=1)
+        click_item(w, menu)
+        run_frames(qapp, 160)
+        command = find_item(w, 'taskMenu-' + secondary + '-' + key)
+        assert command.isVisible() and command.isEnabled() and command.property('text')
+        QTest.keyClick(w.root, Qt.Key_Escape)
+        run_frames(qapp, 160)
+        assert menu.hasActiveFocus()
     if width == 1200:
         speed, size, eta = (find_item(w, 'task' + key + '-live') for key in ('Speed', 'Bytes', 'Eta'))
         assert pos(size).x() - pos(speed).x() - speed.width() == pytest.approx(20, abs=1)

@@ -94,8 +94,9 @@ def main():
             assert find('formatCombo').property('enabled')
             assert page.state['qualityAuto'] is True
             assert 'yt-dlp' in find('formatSelectionHint').property('text')
-            assert find('cookieManagementButton').property('appearance') == 'normal'
+            assert find('cookieManagementButton').property('appearance') == 'quiet'
             filename = find('filenameInput'); directory = find('directoryInput')
+            assert filename.isVisible() and directory.isVisible()
             origin = window.root.contentItem()
             assert abs(filename.mapToItem(origin, QPointF(0, 0)).x() - directory.mapToItem(origin, QPointF(0, 0)).x()) < 1
             assert filename.height() <= 42 and directory.height() <= 42
@@ -339,6 +340,9 @@ def main():
             page.setField('url', retry_url)
             window._select_page(0)
             page.set_cookie_parse_error('AUTH_REQUIRED', '此内容需要登录状态。')
+            assert not page.state['cookieAuthInvalid']
+            page.set_cookie_parse_error('COOKIE_INVALID', '登录状态已失效。')
+            assert page.state['cookieAuthInvalid']
             yield 300
             assert find('parseButton').property('text') == window.i18n.messages['download.reparse']
             click('parseButton')

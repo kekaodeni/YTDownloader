@@ -26,6 +26,10 @@ NO_MEDIA_PATTERNS = {
 }
 RESTRICTED_AVAILABILITY = frozenset({'private', 'premium_only', 'subscriber_only', 'needs_auth', 'unavailable'})
 
+# DouyinIE emits this even when its web detail endpoint returned no JSON.
+# It has no evidence about the login state of the configured browser.
+DOUYIN_MISSING_DETAIL = 'fresh cookies (not necessarily logged in) are needed'
+
 
 def classify_no_media_evidence(*, exception=None, provider='', extractor_key='', metadata=None,
                               auth_state=AuthState.NOT_APPLICABLE):
@@ -91,12 +95,15 @@ def classify_auth_metadata_error(error, *, auth_state, cookie_matched=False, sit
     text = ' '.join(str(item) for item in _exception_chain(error)).lower()
     if cookie_matched and site == 'X' and any(re.search(pattern, text) for pattern in X_AUTH_INVALID_PATTERNS):
         return 'COOKIE_INVALID', f'{site} 的 Cookie 已失效，请在浏览器中重新登录或更新配置。', AuthState.INVALID
-    code, message = classify_metadata_error(error)
+    code, message = classify_metadata_error(error, site=site)
+    if code == 'DOUYIN_DETAIL_UNAVAILABLE':
+        return code, message, auth_state
     stale = bool(re.search(r'fresh\s+cookies?[^.\n]{0,100}(?:needed|required)|'
                           r'cookies? (?:have |has |are |is )?(?:expired|no longer valid)|'
                           r'session (?:has |is )?(?:expired|invalid)', text))
     no_video = 'no video could be found in this tweet' in text
-    if cookie_matched and (stale or auth_state is AuthState.INVALID and
+    # An empty Douyin source does not establish that a prior login expired.
+    if cookie_matched and (stale or site != 'Douyin' and auth_state is AuthState.INVALID and
                            (code in {'COOKIE_REQUIRED', 'AUTH_REQUIRED', 'NO_DOWNLOADABLE_MEDIA'} or site == 'X' and no_video)):
         return 'COOKIE_INVALID', f'{site} 的 Cookie 已失效，请在浏览器中重新登录或更新配置。', AuthState.INVALID
     if code == 'NO_DOWNLOADABLE_MEDIA' and auth_state is AuthState.INVALID:
@@ -104,7 +111,7 @@ def classify_auth_metadata_error(error, *, auth_state, cookie_matched=False, sit
     return code, message, auth_state
 
 
-def classify_metadata_error(error, *, _allow_no_media=True):
+def classify_metadata_error(error, *, _allow_no_media=True, site=''):
     chain = _exception_chain(error)
     message = ' '.join(str(item) for item in chain).lower()
     if 'could not copy chrome cookie database' in message or ('cookie' in message and 'database is locked' in message):
@@ -119,6 +126,9 @@ def classify_metadata_error(error, *, _allow_no_media=True):
         return 'DRM_UNSUPPORTED', '该媒体受 DRM 保护，无法处理。'
     if any(text in message for text in ('private video', 'video is private', 'private media', 'this video is private')):
         return 'PRIVATE_MEDIA', '该媒体为私有内容，当前无法访问。'
+    if (site == 'Douyin' or '[douyin]' in message) and (
+            DOUYIN_MISSING_DETAIL in message or 'douyin video details unavailable' in message):
+        return 'DOUYIN_DETAIL_UNAVAILABLE', '抖音暂未返回视频信息。请确认该作品可公开播放，或稍后重试。'
     if (re.search(r'(?:use|provide|requires?|pass|supply|need)\b[^.\n]{0,80}\bcookies?\b|--cookies(?:-from-browser)?', message)
             or re.search(r'fresh\s+cookies?[^.\n]{0,100}\b(?:are\s+)?(?:needed|required)\b', message)):
         return 'COOKIE_REQUIRED', '此内容需要登录状态，请选择 Cookie 配置后重新解析。'

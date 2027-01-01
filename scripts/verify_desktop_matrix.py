@@ -4,7 +4,7 @@ from dataclasses import replace
 import json
 from pathlib import Path
 
-from PySide6.QtCore import QPointF, Qt, QObject
+from PySide6.QtCore import QPointF, QRectF, Qt, QObject
 from PySide6.QtWidgets import QApplication
 from verify_quick_ui import sample_video, wait
 from yt_downloader.core.models import (
@@ -40,6 +40,9 @@ def main():
                 pending.extend(candidate.childItems())
         assert item is not None, name
         return item
+
+    def bounds(item):
+        return item.mapRectToScene(QRectF(QPointF(), item.size()))
 
     issues = []
     scenes = 0
@@ -80,11 +83,18 @@ def main():
             parse = find(prefix + 'parseButton')
             manage = find(prefix + 'cookieManagementButton')
             toggle = find(prefix + 'useCookieSwitch')
-            parse_x = parse.mapToScene(QPointF()).x()
-            manage_x = manage.mapToScene(QPointF()).x()
-            toggle_right = toggle.mapToScene(QPointF()).x() + toggle.width()
-            if parse.size() != manage.size() or abs(parse_x - manage_x) > 1 or toggle_right >= manage_x:
-                issues.append([name, 'mismatched actions', parse_x, manage_x, toggle_right, parse.width(), manage.width()])
+            action, gear, switch = map(bounds, (parse, manage, toggle))
+            if prefix:
+                aligned = parse.size() == manage.size() and abs(action.right() - gear.right()) <= 1
+            else:
+                surface = bounds(find('linkSurface'))
+                aligned = (all(surface.contains(rect) for rect in (bounds(find('urlInput')), action, gear, switch))
+                           and action.bottom() <= min(switch.top(), gear.top())
+                           and gear.right() < action.left()
+                           and abs(switch.center().y() - gear.center().y()) <= 1
+                           and 32 <= gear.width() <= 40 and 32 <= gear.height() <= 40)
+            if not aligned or switch.right() >= gear.left():
+                issues.append([name, 'mismatched actions', action.getRect(), gear.getRect(), switch.getRect()])
                 write = True
         if write:
             image.scaledToWidth(w.root.width(), Qt.SmoothTransformation).save(str(out / (name + '.png')))
@@ -122,12 +132,15 @@ def main():
                 page.set_parse_state(ParseState.RUNNING)
                 page.update_task(DownloadProgress("demo", TaskStatus.DOWNLOADING_VIDEO, 14.81,
                                                   384000000, 2592000000, 5500000, 411))
-                check(key + '-parse', 'parseButton', 'urlInput', 'cookieManagementButton', write=args.quick)
+                check(key + '-parse', 'linkSurface', 'parseButton', 'urlInput', 'useCookieSwitch',
+                      'cookieManagementButton', write=args.quick)
                 page.set_parse_state(ParseState.SUCCEEDED)
                 page.show_video(media)
-                check(key + '-panel', 'collapseResult', 'downloadButton', 'technicalSummary', write=args.quick)
+                details = 'resultMetadata' if width == 1200 else 'technicalSummary'
+                check(key + '-panel', 'collapseResult', 'downloadButton', details, write=args.quick)
                 page.setPanelOpen(False)
-                check(key + '-queue', 'reopenResult', 'parseButton', write=args.quick)
+                check(key + '-queue', 'reopenResult', 'urlInput', 'taskQueueBar', write=args.quick)
+                assert not find('parseButton').isVisible()
                 w._select_page(1)
                 check(key + '-history', 'historyHeader', 'historyList', 'historySearch',
                       'historyManageButton', 'historyMore', 'historyRowMore-h-0', write=args.quick)

@@ -75,11 +75,23 @@ def main():
                 data['clipVisible'] = find(w, 'clipEnabled').isVisible()
                 panel = find(w, 'videoPanel')
                 button = find(w, 'downloadButton')
-                footer = button.parentItem().parentItem()
+                data['actionWidth'] = button.width()
+                data['actionLeft'] = button.mapToItem(panel, QPointF()).x()
+                data['actionTop'] = button.mapToItem(panel, QPointF()).y()
+                card = find(w, 'downloadPanel')
+                data['inline'] = card.property('inlineAction')
+                if data['inline']:
+                    quality = find(w, 'formatCombo')
+                    data['qualityY'] = quality.mapToScene(QPointF()).y()
+                    data['qualityRight'] = quality.mapToScene(QPointF(quality.width(), 0)).x()
+                    data['actionX'] = button.mapToScene(QPointF()).x()
+                else:
+                    footer = find(w, 'resultFooter')
+                    assert footer.isVisible()
+                    data['footerBottom'] = footer.mapToScene(QPointF(0, footer.height())).y()
                 data['actionY'] = button.mapToScene(QPointF()).y()
                 data['pinnedY'] = view.mapToScene(QPointF(0, view.height())).y()
-                data['panelBottom'] = panel.mapToScene(QPointF(0, panel.height())).y() - 1
-                data['footerBottom'] = footer.mapToScene(QPointF(0, footer.height())).y()
+                data['formBottom'] = panel.mapToScene(QPointF(0, card.property('baseHeight'))).y() - 1
                 data['viewTop'] = view.mapToScene(QPointF()).y()
             if name.endswith('settings'):
                 hosts = [find(w, f'settingsHost-{i}') for i in range(6)]
@@ -109,11 +121,19 @@ def main():
             writer.shutdown(wait=True)
             assert all(result.result() for result in saved_frames)
         if geometry:
-            # The footer travels with the inline card until it reaches the
-            # viewport edge. Verify that exact position throughout both phases.
+            # Disclosing details must not replace the action or resize the selectors.
             for frame in frames:
-                assert abs(frame['footerBottom'] - min(frame['panelBottom'], frame['pinnedY'])) < 1, frame
-            pinned = [f['actionY'] for f in frames if f['panelBottom'] >= f['pinnedY']]
+                if frame['inline']:
+                    assert abs(frame['qualityY'] - frame['actionY']) < 1, frame
+                    assert frame['qualityRight'] < frame['actionX'], frame
+                else:
+                    assert abs(frame['footerBottom'] - min(frame['formBottom'], frame['pinnedY'])) < 1, frame
+            if name.endswith('task-advanced'):
+                assert all(f['inline'] for f in frames)
+                for key in ('actionLeft', 'actionTop', 'actionWidth', 'qualityRight'):
+                    values = [f[key] for f in frames]
+                    assert max(values) - min(values) < 1, (key, values)
+            pinned = [f['actionY'] for f in frames if not f['inline'] and f['formBottom'] >= f['pinnedY']]
             if pinned:
                 assert max(pinned) - min(pinned) < 1
             if name.endswith('task-advanced'):

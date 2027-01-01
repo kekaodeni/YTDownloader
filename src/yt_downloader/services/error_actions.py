@@ -20,6 +20,9 @@ COOKIE_ERRORS = {
 
 ERROR_PRESENTATION = {
     **COOKIE_ERRORS,
+    'DOUYIN_DETAIL_UNAVAILABLE': ('error.douyin_detail.title', 'error.douyin_detail.body', ('REPARSE',)),
+    'DOUYIN_IMAGES_UNAVAILABLE': ('error.douyin_images.title', 'error.douyin_images.body', ('REPARSE',)),
+    'DOUYIN_VIDEO_LINK_REQUIRED': ('error.douyin_link.title', 'error.douyin_link.body', ()),
     'NO_DOWNLOADABLE_MEDIA': ('media.no_downloadable.title', 'media.no_downloadable.body', ()),
     'CONTENT_UNAVAILABLE': ('media.unavailable.title', 'media.unavailable.body', ()),
     'NO_VIDEO': ('error.no_video.title', 'error.no_video.body', ()),

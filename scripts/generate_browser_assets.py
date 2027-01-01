@@ -82,10 +82,11 @@ def main():
             manifest['background'] = dict(service_worker='background.js')
             manifest['key'] = identity[browser]['key']
         (assets / 'manifests' / (browser+'.json')).write_text(json.dumps(manifest,indent=2)+'\n','utf-8')
-    from PIL import Image
-    (assets / 'shared/icons').mkdir(exist_ok=True)
-    for size in (16,32,48,128):
-        with Image.open(ROOT / 'assets/app.ico') as icon:
-            icon.convert('RGBA').resize((size,size),Image.Resampling.LANCZOS).save(assets / f'shared/icons/icon{size}.png')
+    if __package__:
+        from .generate_assets import write_extension_icons
+    else:
+        from generate_assets import write_extension_icons
+    write_extension_icons(ROOT / 'assets/app.ico', assets / 'shared/icons')
+
 
 if __name__ == '__main__': main()

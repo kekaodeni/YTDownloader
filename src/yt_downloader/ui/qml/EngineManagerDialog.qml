@@ -18,7 +18,7 @@ Dialog {
     width: Math.min(720, parent ? parent.width - 32 : 720)
     height: Math.min(690, parent ? parent.height - 36 : 690)
     anchors.centerIn: parent; padding: 22
-    background: Rectangle { radius: 12; color: theme.state.elevated; border.color: theme.state.stroke }
+    background: Rectangle { radius: 12; color: uiColors.elevated; border.color: uiColors.stroke }
     Overlay.modal: UiDimmer {}
     opacity: 0; scale: motion.popupScale
     enter: UiPopupEnter { duration: motion.dialog }
@@ -30,7 +30,7 @@ Dialog {
             UiText { Layout.fillWidth: true; text: "yt-dlp  ·  " + panel.m["engine.manage"]; role: "SectionTitle"; wrapMode: Text.Wrap }
             UiButton { appearance: "quiet"; text: "×"; hint: panel.m["common.close"]; onClicked: panel.close() }
         }
-        UiText { Layout.fillWidth: true; color: theme.state.secondary; text: panel.m["engine.version"] + "   " + panel.s.active; wrapMode: Text.WrapAnywhere }
+        UiText { Layout.fillWidth: true; color: uiColors.secondary; text: panel.m["engine.version"] + "   " + panel.s.active; wrapMode: Text.WrapAnywhere }
         RowLayout {
             Layout.fillWidth: true; spacing: 12
             UiCombo { id: filterBox; objectName: "engineFilter"; Layout.preferredWidth: 174; model: [panel.m["engine.all"], "Nightly", "Stable"]; currentIndex: 0; onActivated: panel.refresh() }
@@ -47,14 +47,14 @@ Dialog {
                         id: row
                         required property var modelData
                         Layout.fillWidth: true; implicitHeight: rowContent.implicitHeight + 20; radius: 6
-                        color: theme.state.elevated
+                        color: uiColors.elevated
                         opacity: 1
                         Rectangle {
-                            anchors.fill: parent; radius: 6; color: theme.state.accent
+                            anchors.fill: parent; radius: 6; color: uiColors.accent
                             opacity: row.modelData.status === "current" ? .08 : hover.hovered ? .045 : 0
                             Behavior on opacity { NumberAnimation { duration: motion.micro } }
                         }
-                        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: theme.state.stroke; opacity: .55 }
+                        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: uiColors.stroke; opacity: .55 }
                         HoverHandler { id: hover }
                         RowLayout {
                             id: rowContent; anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; anchors.margins: 12
@@ -64,7 +64,7 @@ Dialog {
                                 UiText { Layout.fillWidth: true; role: "Caption"; wrapMode: Text.Wrap
                                     text: (row.modelData.channel === "builtin" ? panel.m["engine.builtin"] : row.modelData.channel === "stable" ? "Stable" : "Nightly") +
                                           (row.modelData.reason || row.modelData.status ? "   ·   " + panel.m["engine." + (row.modelData.reason || row.modelData.status)] : "")
-                                    color: row.modelData.reason ? theme.state.danger : row.modelData.status === "current" ? theme.state.accent : theme.state.secondary }
+                                    color: row.modelData.reason ? uiColors.danger : row.modelData.status === "current" ? uiColors.accent : uiColors.secondary }
                             }
                             UiButton {
                                 objectName: "engineChoose-" + row.modelData.key
@@ -85,7 +85,7 @@ Dialog {
         RowLayout {
             visible: panel.s.busy || !!panel.s.error || !!panel.s.pending; Layout.fillWidth: true
             UiText {
-                Layout.fillWidth: true; wrapMode: Text.Wrap; role: "Caption"; color: panel.s.error ? theme.state.danger : theme.state.accent
+                Layout.fillWidth: true; wrapMode: Text.Wrap; role: "Caption"; color: panel.s.error ? uiColors.danger : uiColors.accent
                 text: panel.s.error ? panel.m["engine." + panel.s.error] : panel.s.busy ?
                     (panel.s.phase === "downloading" ? panel.m["update.downloading_status"] + " " + panel.s.percent + "%" :
                     panel.s.phase === "checking" ? panel.m["update.checking"] : panel.m["engine." + panel.s.phase] || "") :

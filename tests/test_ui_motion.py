@@ -1,5 +1,6 @@
 """Motion continuity through stable real Qt Quick component instances."""
 from PySide6.QtCore import QTimer, QPointF
+from PySide6.QtGui import QImage
 import pytest
 from conftest import find_item, run_frames, click_item
 
@@ -37,10 +38,21 @@ def test_settings_navigation_never_has_blank_frame_and_preserves_scroll(quick_wi
     nav_position = nav.mapToScene(QPointF())
     observations = []
     timer = QTimer()
+
     def capture():
-        assert not quick_window.grab().isNull()
-        observations.append([h.opacity() for h in hosts])
-        assert max(h.opacity() for h in hosts) >= .45
+        # Qt's OpacityAnimator updates the scene graph during the transition
+        # and writes the item opacity only at the end. Inspect rendered pixels
+        # inside the category, excluding the stationary navigation and margins.
+        image = quick_window.grab()
+        assert not image.isNull()
+        ratio = image.width() / quick_window.root.width()
+        host = next(h for h in hosts if h.isEnabled())
+        origin = host.mapToScene(QPointF(16, 12))
+        area = image.copy(round(origin.x() * ratio), round(origin.y() * ratio),
+                          round((host.width() - 32) * ratio), round((host.height() - 24) * ratio))
+        sample = area.scaled(128, 96).convertToFormat(QImage.Format_Grayscale8)
+        pixels = bytes(sample.constBits())
+        observations.append((sum(h.isVisible() for h in hosts), max(pixels) - min(pixels), hash(pixels)))
         assert nav.mapToScene(QPointF()) == nav_position
         if reduced:
             assert all(h.property('visualOffset') == 0 for h in hosts)
@@ -61,8 +73,12 @@ def test_settings_navigation_never_has_blank_frame_and_preserves_scroll(quick_wi
     finally:
         timer.stop()
     assert observations
+    assert all(count >= 1 and contrast > 24 for count, contrast, _ in observations)
+    moving = {pixels for count, _, pixels in observations if count == 2}
+    # Reduced motion keeps a short dissolve and removes spatial movement.
+    assert hosts[1].property('fadeDuration') == (80 if reduced else 200)
     if not reduced:
-        assert any(sum(.05 < alpha < .95 for alpha in frame) == 2 for frame in observations)
+        assert len(moving) > 2
 
 
 @pytest.mark.parametrize('reduced', [False, True])
@@ -76,8 +92,14 @@ def test_main_navigation_keeps_stable_instances_and_motion_policy(quick_window, 
         outgoing, incoming = hosts[n - 1], hosts[n]
         assert incoming.mapToScene(QPointF()) == outgoing.mapToScene(QPointF()) == origin
         assert incoming.opacity() + (1 - incoming.opacity()) * outgoing.opacity() >= .90
-        run_frames(qapp, 240)
-        assert hosts[n].opacity() == 1
+        # OpacityAnimator commits the item value on the first sync after
+        # the final render tick. Exposure and the first layout can delay it.
+        assert incoming.property('fadeDuration') == (80 if reduced else 220)
+        for _ in range(24):
+            if incoming.opacity() == 1 and not outgoing.isVisible():
+                break
+            run_frames(qapp, 20)
+        assert incoming.opacity() == 1 and not outgoing.isVisible()
         assert hosts[n] is find_item(quick_window, f'pageHost-{n}')
 
 

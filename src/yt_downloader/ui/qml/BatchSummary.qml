@@ -9,12 +9,12 @@ UiCard {
     implicitHeight: content.implicitHeight + 32
     required property TaskMenu actions
     readonly property alias menuButton: toggle
-    readonly property bool choosing: download.state.taskSelecting
-    readonly property bool chosen: choosing && download.state.selectedTaskIds.includes(item.id)
-    color: chosen ? Qt.tint(theme.state.surface, Qt.alpha(theme.state.accent, .045)) : theme.state.surface
+    readonly property bool choosing: download.fields.taskSelecting
+    readonly property bool chosen: choosing && download.fields.selectedTaskIds.includes(item.id)
+    color: chosen ? Qt.tint(uiColors.surface, Qt.alpha(uiColors.accent, .045)) : uiColors.surface
     Behavior on color { ColorAnimation { duration: motion.fast } }
-    border.color: chosen ? Qt.alpha(theme.state.accent, .42)
-                  : hover.hovered ? Qt.alpha(theme.state.accent, .33) : theme.state.stroke
+    border.color: chosen ? Qt.alpha(uiColors.accent, .42)
+                  : hover.hovered ? Qt.alpha(uiColors.accent, .33) : uiColors.stroke
     Behavior on border.color { ColorAnimation { duration: motion.fast } }
     HoverHandler { id: hover }
     TapHandler {
@@ -41,7 +41,7 @@ UiCard {
                     text: i18n.messages["batch.completed"].replace("{count}", root.item.completed)
                           + (root.item.failed ? " · " + i18n.messages["batch.failed"].replace("{count}", root.item.failed) : "")
                           + (root.item.cancelled ? " · " + i18n.messages["batch.cancelled"].replace("{count}", root.item.cancelled) : "")
-                    role: "Secondary"; color: theme.state.secondary; wrapMode: Text.Wrap
+                    role: "Secondary"; color: uiColors.secondary; wrapMode: Text.Wrap
                 }
             }
             Flow {
@@ -60,7 +60,7 @@ UiCard {
                         spacing: 8
                         UiText { text: toggle.text; role: "Button"; color: toggle.palette.buttonText }
                         Image {
-                            source: assetsBase + (theme.state.dark ? "icons/chevron_down_dark.svg" : "icons/chevron_down_light.svg")
+                            source: iconsBase + (uiColors.dark ? "chevron_down_dark.svg" : "chevron_down_light.svg")
                             sourceSize.width: 18; sourceSize.height: 18
                             rotation: root.item.expanded ? 180 : 0
                             Behavior on rotation { NumberAnimation { duration: motion.movement; easing.type: motion.easing } }
@@ -101,13 +101,13 @@ UiCard {
                         ColumnLayout {
                             Layout.fillWidth: true; spacing: 2
                             UiText { Layout.fillWidth: true; text: modelData.title; role: "Secondary"; elide: Text.ElideRight }
-                            UiText { Layout.fillWidth: true; text: modelData.quality + " · " + modelData.size; role: "Caption"; color: theme.state.muted; elide: Text.ElideRight }
+                            UiText { Layout.fillWidth: true; text: modelData.quality + " · " + modelData.size; role: "Caption"; color: uiColors.muted; elide: Text.ElideRight }
                         }
-                        UiText { text: i18n.messages[modelData.statusKey]; role: "Caption"; color: theme.state.secondary }
+                        UiText { text: i18n.messages[modelData.statusKey]; role: "Caption"; color: uiColors.secondary }
                         UiButton {
                             visible: modelData.canOpen
                             appearance: "quiet"; hint: i18n.messages["action.open_file"]
-                            icon.source: assetsBase + "icons/open_regular.svg"
+                            icon.source: iconsBase + "open_regular.svg"
                             leftPadding: 8; rightPadding: 8
                             onClicked: download.taskAction(modelData.id, "open")
                         }

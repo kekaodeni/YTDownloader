@@ -20,16 +20,16 @@ CheckBox {
             id: caption
             Layout.fillWidth: true; Layout.minimumWidth: 0
             text: control.text; role: "Button"; wrapMode: Text.Wrap
-            color: !control.enabled ? theme.state.disabled : control.checked ? theme.state.accent : theme.state.text
+            color: !control.enabled ? uiColors.disabled : control.checked ? uiColors.accent : uiColors.text
             Behavior on color { ColorAnimation { duration: motion.micro } }
         }
         Rectangle {
             implicitWidth: 17; implicitHeight: 17; radius: 9
-            border.color: control.checked ? theme.state.accent : theme.state.controlStroke
-            color: control.checked ? theme.state.accent : theme.state.surface
+            border.color: control.checked ? uiColors.accent : uiColors.controlStroke
+            color: control.checked ? uiColors.accent : uiColors.surface
             Behavior on color { ColorAnimation { duration: motion.fast } }
             UiGlyph {
-                anchors.centerIn: parent; name: "check"; size: 13; tint: theme.state.onAccent
+                anchors.centerIn: parent; name: "check"; size: 13; tint: uiColors.accentText
                 opacity: control.checked ? 1 : 0; scale: .65 + .35 * opacity
                 Behavior on opacity { NumberAnimation { duration: motion.fast; easing.type: motion.easing } }
             }
@@ -37,8 +37,8 @@ CheckBox {
     }
     background: Rectangle {
         radius: 9
-        color: control.checked ? theme.state.selection : control.hovered ? theme.state.subtle : theme.state.surface
-        border.color: control.visualFocus ? theme.state.accent : control.checked || control.hovered ? Qt.alpha(theme.state.accent, .48) : theme.state.stroke
+        color: control.checked ? uiColors.selection : control.hovered ? uiColors.subtle : uiColors.surface
+        border.color: control.visualFocus ? uiColors.accent : control.checked || control.hovered ? Qt.alpha(uiColors.accent, .48) : uiColors.stroke
         border.width: control.visualFocus ? 2 : 1
         Behavior on color { ColorAnimation { duration: motion.fast } }
         Behavior on border.color { ColorAnimation { duration: motion.fast } }

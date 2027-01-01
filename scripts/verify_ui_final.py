@@ -65,8 +65,12 @@ def main():
         return direct[0] if direct else next(child for child in descendants(item) if child.inherits('QQuickScrollBar'))
 
     def history_border():
-        values = [QQmlProperty(find(w, f'history-h-{i}'), 'border.width').read() for i in range(3)]
-        assert values == [1, 1, 1], values
+        rows = [find(w, f'history-h-{i}') for i in range(3)]
+        values = [row.property('highlighted') for row in rows]
+        assert all(values) and rows[0].property('groupStart'), values
+        assert not any(row.property('groupEnd') for row in rows)
+        assert not any(row.property('groupStart') for row in rows[1:])
+        assert all(abs(b.y() - a.y() - a.height() - 1) < 1 for a, b in zip(rows, rows[1:]))
         assert w.history_page.state['checkedCount'] == 3
         return values
 

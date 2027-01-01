@@ -22,24 +22,24 @@ Menu {
     font.family: theme.fontFamily("Body", "菜单")
     font.pointSize: theme.fontSize("Body")
     font.weight: theme.fontWeight("Body")
-    palette.window: theme.state.elevated
-    palette.text: theme.state.text
-    palette.windowText: theme.state.text
-    palette.highlight: theme.state.selection
-    palette.highlightedText: theme.state.text
+    palette.window: uiColors.elevated
+    palette.text: uiColors.text
+    palette.windowText: uiColors.text
+    palette.highlight: uiColors.selection
+    palette.highlightedText: uiColors.text
     transformOrigin: Item.TopLeft
     background: Rectangle {
         id: surface
-        radius: 9
-        color: theme.state.elevated
-        border.color: control.lightweight ? theme.state.controlStroke : theme.state.stroke
+        radius: uiSizes.popupRadius
+        color: uiColors.elevated
+        border.color: control.lightweight ? uiColors.controlStroke : uiColors.stroke
         Loader {
             anchors.fill: parent; z: -1
             active: !control.lightweight
             sourceComponent: Component {
                 RectangularShadow {
                     radius: surface.radius; blur: 18; offset.y: 5
-                    color: theme.state.dark ? "#50000000" : "#200E1B30"
+                    color: uiColors.dark ? "#50000000" : "#200E1B30"
                 }
             }
         }
@@ -47,7 +47,7 @@ Menu {
             visible: control.lightweight
             z: -1; y: 3; x: -1; width: parent.width + 2; height: parent.height + 1
             radius: surface.radius + 1
-            color: theme.state.dark ? "#33000000" : "#0F12233A"
+            color: uiColors.dark ? "#33000000" : "#0F12233A"
         }
     }
     contentItem: ListView {

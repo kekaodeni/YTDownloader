@@ -431,12 +431,14 @@ def test_download_cookie_button_and_aligned_media_fields(quick_window, qapp, tmp
     cookie_button = find_item(quick_window, 'cookieManagementButton')
     format_hint = find_item(quick_window, 'formatSelectionHint')
     combo = find_item(quick_window, 'formatCombo')
-    assert cookie_button.property('appearance') == 'normal'
+    assert cookie_button.property('appearance') == 'quiet'
+    assert cookie_button.property('hint') == quick_window.i18n.text('download.manage_cookie')
     assert combo.isEnabled()
     assert 'yt-dlp' in format_hint.property('text')
     assert page.state['qualityAuto'] is True
 
     filename = find_item(quick_window, 'filenameInput')
+    assert filename.isVisible()
     directory = find_item(quick_window, 'directoryInput')
     origin = quick_window.root.contentItem()
     filename_x = filename.mapToItem(origin, QPointF(0, 0)).x()

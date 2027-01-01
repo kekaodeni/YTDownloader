@@ -31,7 +31,7 @@ FocusScope {
     Keys.onDownPressed: move(1)
     Rectangle {
         anchors.bottom: parent.bottom; width: parent.width; height: 1
-        color: theme.state.stroke
+        color: uiColors.stroke
     }
     Row {
         id: row
@@ -70,7 +70,7 @@ FocusScope {
         y: bar.height - height; height: 3; radius: 1.5; border.width: 0
         x: bar.selectedItem ? bar.selectedItem.x + 10 : 0
         width: bar.selectedItem ? bar.selectedItem.width - 20 : 0
-        color: theme.state.accent
+        color: uiColors.accent
         Behavior on x { NumberAnimation { duration: motion.movement; easing.type: motion.easing } }
         Behavior on width { NumberAnimation { duration: motion.movement; easing.type: motion.easing } }
     }

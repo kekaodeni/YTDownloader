@@ -77,6 +77,9 @@ class _MemoryHistory:
     def upsert(self, record: HistoryRecord) -> None:
         self.records[record.task_id] = record
 
+    def upsert_many(self, records) -> None:
+        self.records.update((record.task_id, record) for record in records)
+
     def update_status(self, task_id, status, **values) -> None:
         from dataclasses import replace
         if task_id in self.records:
@@ -288,7 +291,6 @@ class AppController:
         settings.save_requested.connect(self.save_settings)
         settings.clear_archive_requested.connect(self._confirm_clear_archive)
         settings.network_test_requested.connect(self.test_network_connection)
-        settings.theme_preview_requested.connect(self.theme.set_mode)
         self.theme.theme_changed.connect(self.window.apply_theme)
         settings.open_logs_requested.connect(lambda: self._open_directory(self.paths.logs))
         settings.copy_system_info_requested.connect(self.copy_system_info)
@@ -413,6 +415,8 @@ class AppController:
         self._start_thumbnail(video)
 
     def _apply_metadata_result(self, video) -> None:
+        if getattr(video, 'douyin_player_fallback', ''):
+            logger.warning('Douyin share only, player attempts: %s', video.douyin_player_fallback)
         clear_cookie_error = getattr(getattr(self.window, 'cookies', None), 'update', None)
         if callable(clear_cookie_error):
             clear_cookie_error(authRequired=False)
@@ -430,7 +434,7 @@ class AppController:
             self.window.scroll_download_to_top()
         if retry:
             self._pending_retry = None
-            if retry.media_mode != 'video_audio':
+            if retry.media_mode not in ('video_audio', 'image') and video.media_type != 'image':
                 self.window.download_page.selectAudio(retry.audio_codec, retry.audio_quality if isinstance(retry, DownloadRequest) else retry.audio_bitrate)
                 self.window.download_page.selectMode(str(retry.media_mode))
             self.window.download_page.set_retry_defaults(
@@ -666,6 +670,8 @@ class AppController:
             request = replace(request, cookie_profile=profile, cookie_profile_id=profile.id if profile else '')
             from yt_downloader.services.download_options import prepare_request
             effective = prepare_request(request)
+            if effective.media_mode == 'image':
+                request = effective
             option = effective.format
             created = datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
             record = HistoryRecord(
@@ -692,96 +698,74 @@ class AppController:
             ))
 
     def enqueue_collection(self, media, entries):
-        from yt_downloader.core.formats import apply_codec_preference
-        from yt_downloader.core.models import CodecPreference, ResolvedMedia
-        from yt_downloader.core.quality_target import choose_quality
-        from urllib.parse import urlsplit
+        from yt_downloader.services.collection_plan import CollectionPlan
+
         page = self.window.download_page
         state = page.state
         entries = tuple(entry for entry in entries if not entry.unavailable)
-        if not entries:
+        if not entries or state['savingBatch']:
             return
         output = Path(state['directory'].strip()).expanduser()
         if not state['directory'].strip() or not output.is_absolute():
             self.show_error(AppError('invalid_output', '请选择有效的绝对下载目录。', 'Invalid collection output directory'))
             return
-        batch_id = uuid.uuid4().hex
-        created = datetime.now(timezone.utc).astimezone().isoformat(timespec='seconds')
-        profile = self.window.download_page.selected_cookie_profile(self.window.cookies)
-        codec_preference = CodecPreference(self.settings.default_profile.codec_preference)
-        # Deferred placeholders are presentation only. Actual formats are resolved
-        # by the existing worker after acquiring a slot in the shared queue.
-        placeholder = FormatOption(page._t('format.resolve_after_parse'), None, None, 'none', 'none', '', '', '', None, False, '')
-        prepared = []
-        try:
-            for entry in entries:
-                quality_target = entry.quality_target
-                if quality_target == 'recommended':
-                    quality_target = self.settings.default_profile.quality_tier
-                embedded = bool(entry.embedded)
-                if embedded:
-                    entry_formats = (entry.audio_formats if state['mediaMode'] == 'audio_only'
-                                     else entry.video_only_formats if state['mediaMode'] == 'video_only'
-                                     else entry.formats)
-                    entry_formats = tuple(apply_codec_preference(option, codec_preference)
-                                          for option in entry_formats)
-                    selected_format = choose_quality(entry_formats, quality_target)
-                    if selected_format is None:
-                        continue
-                    child = replace(media, video_id=entry.id, url=media.url, title=entry.title,
-                                    duration=entry.duration, thumbnail_url=entry.thumbnail or None,
-                                    formats=entry.formats, audio_formats=entry.audio_formats,
-                                    video_only_formats=entry.video_only_formats, entries=(), playlist=None,
-                                    media_type='video', extractor_key=entry.extractor_key or media.extractor_key,
-                                    collection=None, chapters=entry.chapters,
-                                    thumbnail_bytes=None, thumbnails=(),
-                                    canonical_thumbnail_url=entry.thumbnail,
-                                    collection_thumbnail_url=media.thumbnail_url or '')
+        history = self.history
+        revision = page.result_revision
+        plan = CollectionPlan(
+            uuid.uuid4().hex, media, entries, output, self.settings.default_profile,
+            page.selected_cookie_profile(self.window.cookies), self._ui_metadata_language(),
+            page._t('format.resolve_after_parse'), state,
+        )
+
+        def deliver(prepared, error, cancelled):
+            # A later parse must not inherit this submission's selection or close.
+            current = page.video is not None and page.result_revision == revision
+            page.update(savingBatch=False)
+            try:
+                if cancelled:
+                    if prepared:
+                        try:
+                            history.cancel_pending_batch(plan.batch_id)
+                        except (OSError, sqlite3.Error) as exc:
+                            self.show_error(AppError("history_update_failed",
+                                                     "下载已取消，但历史记录更新失败。", redact_sensitive(str(exc))))
+                        self.refresh_history()
+                    return
+                if error or not prepared:
+                    detail = page._t('collection.partial', {'done': 0, 'left': len(entries)})
+                    reason = error.technical_message if isinstance(error, AppError) else str(error or 'No matching formats')
+                    self.show_error(AppError('collection_prepare_failed',
+                                             detail + ' ' + page._t('app.collection_prepare_failed'),
+                                             redact_sensitive(reason)))
+                    return
+                requests = [request for _, request in prepared]
+                page.register_batch(requests)
+                if getattr(self, 'notifications', None):
+                    self.notifications.register_batch(requests)
+                if len(requests) == 1:
+                    self.queue.enqueue(requests[0])
                 else:
-                    child = ResolvedMedia(entry.id, entry.url, entry.title, media.channel, entry.duration,
-                                          entry.thumbnail or None, None, (), extractor_key=entry.extractor_key,
-                                          canonical_thumbnail_url=entry.thumbnail,
-                                          collection_thumbnail_url=media.thumbnail_url or '')
-                    selected_format = placeholder
-                request = DownloadRequest(uuid.uuid4().hex, child, selected_format, output,
-                                          sanitize_filename(entry.title), media_mode=state['mediaMode'],
-                                          audio_codec=state['audioCodec'], audio_quality=state['audioQuality'],
-                                          subtitle_enabled=state['subtitleEnabled'], subtitle_languages=tuple(state['subtitleLanguages']),
-                                          subtitle_auto=state['subtitleAuto'], subtitle_embed=state['subtitleEmbed'],
-                                          embed_thumbnail=bool(state['embedThumbnail']),
-                                          embed_metadata=bool(state['embedMetadata']),
-                                          embed_chapters=bool(state['embedChapters']),
-                                          metadata_language=self._ui_metadata_language(),
-                                          remux_container=state['remuxContainer'],
-                                          sponsorblock_mark=bool(state['sponsorblockMark'] and str(media.extractor_key or '').casefold().startswith('youtube')),
-                                          subtitle_format=state['subtitleFormat'], cookie_profile=profile,
-                                          cookie_profile_id=profile.id if profile else '',
-                                          playlist_id=media.playlist.id if media.playlist else '', playlist_title=media.title,
-                                          batch_id=batch_id,
-                                          resolve_before_download=not embedded,
-                                          preferred_quality=quality_target,
-                                          codec_preference=codec_preference,
-                                          playlist_item_index=entry.index if embedded else None)
-                record = HistoryRecord(request.task_id, child.media_key, redact_sensitive(child.url), child.title,
-                                       output / request.filename_stem, selected_format.label, selected_format.estimated_size, None, TaskStatus.PENDING, created,
-                                       media_mode=str(request.media_mode), audio_codec=request.audio_codec,
-                                       audio_bitrate=request.audio_quality, subtitle_languages=request.subtitle_languages,
-                                       subtitle_format=request.subtitle_format, extractor=entry.extractor_key or media.extractor_key,
-                                       source_site=urlsplit(child.url).hostname or '', playlist_id=request.playlist_id,
-                                       playlist_title=media.title, batch_id=batch_id)
-                self.history.upsert(record)
-                prepared.append(request)
-        except (OSError, ValueError) as error:
-            detail = self.window.i18n.text('collection.partial', {'done': len(prepared), 'left': len(entries) - len(prepared)})
-            self.show_error(AppError('collection_prepare_failed', detail + ' ' + self.window.i18n.text('app.collection_prepare_failed'), redact_sensitive(str(error))))
-        finally:
-            self.window.download_page.register_batch(prepared)
-            if getattr(self, 'notifications', None):
-                self.notifications.register_batch(prepared)
-            for request in prepared:
-                self.queue.enqueue(request)
-            page.submitted(len(prepared), len(entries))
-            self.refresh_history()
+                    with page.group_insertions():
+                        self.queue.enqueue_many(requests)
+                if current:
+                    page.submitted(len(requests), len(entries),
+                                   accepted={entries[pos].index for pos, _ in prepared})
+                self.refresh_history()
+            finally:
+                if not current or page.state['panelOpen'] or cancelled or error:
+                    page.submissionSettled.emit()
+
+        # The in-memory recovery repository is UI-owned and never blocks on I/O.
+        if len(entries) > 1 and isinstance(history, HistoryRepository):
+            page.update(savingBatch=True)
+            self.queue.prepare_batch(plan.batch_id, lambda stop: plan.commit(history, stop), deliver)
+            return
+        try:
+            prepared = plan.commit(history, threading.Event())
+        except (OSError, ValueError, sqlite3.Error) as error:
+            deliver((), error, False)
+        else:
+            deliver(prepared, None, False)
 
     def _progress(self, progress) -> None:
         self.window.download_page.update_task(progress)

@@ -131,6 +131,27 @@ QtObject {
         schedule()
     }
 
+    function seekBoundary(toEnd) {
+        if (!header) return
+        view.cancelFlick()
+        takeControl()
+        if (!view.count) {
+            // With no delegate the entire form is a scrollable list header.
+            view.contentY = view.originY + (toEnd ? Math.max(0, view.contentHeight - view.height) : 0)
+            return
+        }
+        if (!toEnd) {
+            view.positionViewAtBeginning()
+            return
+        }
+        // Reuse the same bounded bottom anchor as an expanding disclosure.
+        // The last cards can finish loading after ListView estimates the end.
+        prepare(header)
+        bottomAnchored = true
+        bottomDistance = 0
+        view.positionViewAtEnd()
+        restore()
+    }
     function prepareRows() {
         // Reserve the old extent through aggregation and disclosure. The
         // viewport stays put; if the new extent is shorter, clamp smoothly.
@@ -231,14 +252,26 @@ QtObject {
         target: anchor.header
         function onHeightChanged() { anchor.schedule() }
     }
+    function contentGeometryChanged() {
+        // ListView also changes its estimated origin when recycling rows of
+        // different heights. Outside a header/row transaction let it settle
+        // the user's scroll first, including a direct jump to the final row.
+        if (!header) return
+        if (pending || mutating || boundary.running || header.height !== headerHeight) {
+            restore()
+            schedule()
+        } else if (!positioning) {
+            offset = view.contentY - view.originY
+        }
+    }
     property Connections viewport: Connections {
         target: anchor.view
         // Correct the inline-header origin during the same polish pass, before
         // the scene graph renders. A next-frame correction exposes a jump.
-        function onOriginYChanged() { anchor.restore(); anchor.schedule() }
-        function onContentHeightChanged() { anchor.restore(); anchor.schedule() }
+        function onOriginYChanged() { anchor.contentGeometryChanged() }
+        function onContentHeightChanged() { anchor.contentGeometryChanged() }
         function onContentYChanged() {
-            if (anchor.positioning) return
+            if (anchor.positioning || !anchor.header) return
             if (anchor.pending || anchor.header.height !== anchor.headerHeight) {
                 anchor.restore()
                 anchor.schedule()

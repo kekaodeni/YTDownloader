@@ -4,28 +4,29 @@
 
 **在 Windows 11 上下载视频、音频、封面和字幕。**
 
-**[下载 Windows x64 版 · v0.8.0](https://github.com/kekaodeni/YTDownloader/releases/download/v0.8.0/YTDownloader-0.8.0-win64.zip)** · [English](README.md) · [版本说明与校验文件](https://github.com/kekaodeni/YTDownloader/releases/tag/v0.8.0) · [所有版本](https://github.com/kekaodeni/YTDownloader/releases)
+**[下载 Windows x64 版 · v0.9.0](https://github.com/kekaodeni/YTDownloader/releases/download/v0.9.0/YTDownloader-0.9.0-win64.zip)** · [English](README.md) · [版本说明与校验文件](https://github.com/kekaodeni/YTDownloader/releases/tag/v0.9.0) · [所有版本](https://github.com/kekaodeni/YTDownloader/releases)
 
 粘贴链接即可预览可用画质，挑选剧集或保存视频片段。YTDownloader 集成 [yt-dlp](https://github.com/yt-dlp/yt-dlp) 和 FFmpeg，支持深浅色主题及十种界面语言。
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/v0.8.0-zh-CN-dark.png">
-  <img src="docs/images/v0.8.0-zh-CN-light.png" alt="YTDownloader 示例视频、画质选择和下载进度" width="1000">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/v0.9.0-zh-CN-dark.png">
+  <img src="docs/images/v0.9.0-zh-CN-light.png" alt="YTDownloader 示例视频、画质选择和下载队列" width="1000">
 </picture>
+
+**v0.9.0 新变化** · 在链接框里查看登录状态，解析后直接编辑文件名，在任务列表上方查看总下载速度。播放列表改为后台入队，还可保存抖音图文作品、从侧栏切换深浅色主题。
 
 ## 快速上手
 
 完整解压 Windows x64 压缩包，运行 `YTDownloader.exe`。无需另外安装 Python、yt-dlp、Deno、FFmpeg 或 ffprobe。升级时请关闭旧版，解压到新目录。设置和历史记录保存在当前 Windows 用户的本地应用数据目录。可执行文件未使用 Windows Authenticode 代码签名，Windows 可能提示发布者未知。
 
-1. 按 Ctrl+L 选中地址栏，粘贴视频、播放列表或合集链接，点击“解析”。
-2. 选择下载内容、清晰度和可用字幕；批量下载时选择需要的项目。
-3. 需要登录时，在“设置 → 账户与 Cookie”配置自己的来源，再打开下载页“使用 Cookie”。
-4. 按需选择下载预设，或在“高级选项”设置片段范围与媒体后处理。
-5. 确认文件名和保存位置，开始下载；在任务卡片与历史页查看、重试或管理记录。
+1. 按 **Ctrl+L** 选中地址栏，粘贴视频、播放列表或合集链接。
+2. 需要登录时，点击「使用 Cookie」旁的齿轮配置来源，打开开关后再点「解析」。
+3. 选择下载内容、清晰度和可用字幕。批量下载时勾选需要的项目。
+4. 确认保存位置。单条下载可按 **F2** 修改文件名。按需选择下载预设，或在「高级选项」设置片段范围与媒体后处理，然后点「开始下载」。
 
 片段下载保留无损 stream-copy，实际起止位置和时长可能受关键帧影响。封面、章节、字幕等选项取决于源站是否提供对应内容，以及输出容器是否支持；SponsorBlock 标记取决于其服务是否有该视频的数据。
 
-右键点击任务卡任意位置即可查看可用操作。任务按创建时间倒序排列，暂停不会改变位置。批量移除已结束的卡片会保留文件和历史记录。在历史记录按 Ctrl+F，可按标题、文件名、站点、播放列表、画质或日期搜索。
+右键点击任务可查看可用操作。点击任务列表上方的多选图标，可批量移除已结束的任务，保留文件和历史记录。按 **Esc** 退出多选。在历史记录按 **Ctrl+F**，可按标题、文件名、站点、播放列表、画质或日期搜索。
 
 ## 主要功能
 
@@ -72,7 +73,9 @@
 
 ### Cookie 与隐私
 
-Cookie 是敏感登录凭据。应用配置保存来源引用和网站匹配信息，不保存网站账号密码或 Cookie 内容，也不会修改所选 `cookies.txt`。浏览器 Cookie 读取遵循 yt-dlp 的原生流程，必要时会创建临时 SQLite 副本，并在读取结束后清理。关闭“使用 Cookie”后，任务不会使用 Cookie。
+在「设置 → 账户与 Cookie」中选择浏览器或 `cookies.txt` 来源。只有确认登录后，链接框内才会显示对勾。B 站登录失效且已按游客权限解析时，会用红字提示画质可能受限。
+
+Cookie 是敏感登录凭据。应用配置保存来源引用和网站匹配信息，不保存网站账号密码或 Cookie 内容，也不会修改所选 `cookies.txt`。浏览器 Cookie 读取遵循 yt-dlp 的原生流程，必要时会创建临时 SQLite 副本，并在读取结束后清理。关闭「使用 Cookie」后，任务不会使用你配置的 Cookie 来源。
 
 浏览器 Cookie 的读取受浏览器配置、Windows 加密和访问权限影响。请勿公开分享 Cookie 文件、浏览器配置目录或含敏感信息的错误日志。
 
@@ -87,11 +90,17 @@ Cookie 是敏感登录凭据。应用配置保存来源引用和网站匹配信�
 | YouTube | 视频、播放列表、字幕、章节和 Cookie 来源。 |
 | Bilibili | 视频、番剧 / 合集 / 分段视频、分集封面、质量档位与 Cookie 登录状态。 |
 | X / Twitter | 视频解析与下载、按网站匹配 Cookie。 |
-| Douyin | 视频链接与精选页 `modal_id` 链接兼容。 |
+| 抖音 | 视频和图文作品，支持短链接、`/video/`、`/note/` 及精选页等带单个 `modal_id` 的链接。 |
 | Huya | VOD 视频格式兼容。 |
 | SOOP / AfreecaTV | VOD 与 SOOP `/catch` 链接兼容。 |
 
 其他站点可使用 yt-dlp 的解析与下载能力，实际结果取决于对应 extractor、媒体格式和访问条件，不保证每条内容都能下载。账号权限、地区、网络、DRM 和源站策略可能限制访问；应用不会绕过这些限制。播放列表最多展示 1000 项。
+
+### 抖音视频与图文
+
+- **复制单条作品的链接。** 在目标作品上选择「分享 → 复制链接」，也可直接粘贴仅含一条短链接的抖音分享文案。单独的推荐页地址无法定位正在播放的作品。
+- **视频画质以抖音实际返回的档位为准。** 需要时，软件会通过临时 Edge 或 Chrome 会话查询播放器画质。开启 Cookie 后，可使用所选来源中匹配的抖音 Cookie，包括 Firefox 中的 Cookie。仅获取到分享页版本时会提示可能带有水印。已选播放器档位失效时，请重新解析后选择其他档位。
+- **图文作品按图片保存。** 单图直接保存为图片，多图按作品顺序打包为 ZIP，不含背景音乐。
 
 请只保存您有权使用的内容。本项目与上述网站无关联。
 

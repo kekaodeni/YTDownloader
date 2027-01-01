@@ -104,36 +104,53 @@ class HistoryRepository:
             connection.execute(f"ALTER TABLE downloads ADD COLUMN {field} TEXT NOT NULL DEFAULT '{default}'")
 
     def upsert(self, record: HistoryRecord) -> None:
+        self.upsert_many((record,))
+
+    def upsert_many(self, records) -> None:
+        """Publish the whole submission, or none of it, before any worker starts."""
         with self._connection() as connection:
-            connection.execute("""
-                INSERT INTO downloads (
-                    task_id, video_id, url, title, file_path, quality_label,
-                    file_size, thumbnail_path, status, created_at, completed_at, error_summary
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(task_id) DO UPDATE SET
-                    video_id=excluded.video_id,
-                    url=excluded.url,
-                    title=excluded.title,
-                    file_path=excluded.file_path,
-                    quality_label=excluded.quality_label,
-                    file_size=excluded.file_size,
-                    thumbnail_path=excluded.thumbnail_path,
-                    status=excluded.status,
-                    completed_at=excluded.completed_at,
-                    error_summary=excluded.error_summary
-            """, (
-                record.task_id, record.video_id, record.url, record.title,
-                str(record.file_path), record.quality_label, record.file_size,
-                str(record.thumbnail_path) if record.thumbnail_path else None,
-                record.status.value, record.created_at, record.completed_at,
-                record.error_summary,
-            ))
-            connection.execute('UPDATE downloads SET media_mode=?, audio_codec=?, audio_bitrate=?, container=? WHERE task_id=?',
-                               (record.media_mode, record.audio_codec, record.audio_bitrate, record.container, record.task_id))
-            connection.execute('UPDATE downloads SET subtitle_languages=?, subtitle_format=?, subtitle_embedded=?, subtitle_auto_used=? WHERE task_id=?',
-                               (json.dumps(record.subtitle_languages), record.subtitle_format, record.subtitle_embedded, record.subtitle_auto_used, record.task_id))
-            connection.execute('UPDATE downloads SET extractor=?, source_site=?, playlist_id=?, playlist_title=?, batch_id=? WHERE task_id=?',
-                               (record.extractor, record.source_site, record.playlist_id, record.playlist_title, record.batch_id, record.task_id))
+            for record in records:
+                self._write_record(connection, record)
+
+    def cancel_pending_batch(self, batch_id: str) -> None:
+        """Handle a stop request racing a collection commit before queue admission."""
+        if not batch_id:
+            raise ValueError("A batch ID is required")
+        with self._connection() as connection:
+            connection.execute("UPDATE downloads SET status=? WHERE batch_id=? AND status=?",
+                               (TaskStatus.CANCELLED.value, batch_id, TaskStatus.PENDING.value))
+
+    @staticmethod
+    def _write_record(connection: sqlite3.Connection, record: HistoryRecord) -> None:
+        connection.execute("""
+            INSERT INTO downloads (
+                task_id, video_id, url, title, file_path, quality_label,
+                file_size, thumbnail_path, status, created_at, completed_at, error_summary
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(task_id) DO UPDATE SET
+                video_id=excluded.video_id,
+                url=excluded.url,
+                title=excluded.title,
+                file_path=excluded.file_path,
+                quality_label=excluded.quality_label,
+                file_size=excluded.file_size,
+                thumbnail_path=excluded.thumbnail_path,
+                status=excluded.status,
+                completed_at=excluded.completed_at,
+                error_summary=excluded.error_summary
+        """, (
+            record.task_id, record.video_id, record.url, record.title,
+            str(record.file_path), record.quality_label, record.file_size,
+            str(record.thumbnail_path) if record.thumbnail_path else None,
+            record.status.value, record.created_at, record.completed_at,
+            record.error_summary,
+        ))
+        connection.execute('UPDATE downloads SET media_mode=?, audio_codec=?, audio_bitrate=?, container=? WHERE task_id=?',
+                           (record.media_mode, record.audio_codec, record.audio_bitrate, record.container, record.task_id))
+        connection.execute('UPDATE downloads SET subtitle_languages=?, subtitle_format=?, subtitle_embedded=?, subtitle_auto_used=? WHERE task_id=?',
+                           (json.dumps(record.subtitle_languages), record.subtitle_format, record.subtitle_embedded, record.subtitle_auto_used, record.task_id))
+        connection.execute('UPDATE downloads SET extractor=?, source_site=?, playlist_id=?, playlist_title=?, batch_id=? WHERE task_id=?',
+                           (record.extractor, record.source_site, record.playlist_id, record.playlist_title, record.batch_id, record.task_id))
 
     def update_media_identity(self, task_id, media, option):
         from urllib.parse import urlsplit

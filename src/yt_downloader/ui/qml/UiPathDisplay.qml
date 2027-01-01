@@ -23,8 +23,8 @@ Rectangle {
     }
     Layout.fillWidth: true; Layout.minimumWidth: 0
     implicitHeight: Math.max(42, pathField.implicitHeight)
-    color: theme.state.subtle; radius: 7
-    border.color: pathField.activeFocus ? theme.state.accent : "transparent"
+    color: uiColors.subtle; radius: 7
+    border.color: pathField.activeFocus ? uiColors.accent : "transparent"
     TextArea {
         id: pathField
         objectName: strip.fieldName
@@ -35,7 +35,7 @@ Rectangle {
         readOnly: true; selectByMouse: true; persistentSelection: true
         wrapMode: TextEdit.WrapAnywhere; textFormat: TextEdit.PlainText
         padding: 10
-        color: theme.state.secondary; selectionColor: theme.state.selection; selectedTextColor: theme.state.text
+        color: uiColors.secondary; selectionColor: uiColors.selection; selectedTextColor: uiColors.text
         font.family: theme.fontFamily("Secondary", text); font.pointSize: theme.fontSize("Secondary")
         Accessible.name: strip.label
         background: null
@@ -54,13 +54,13 @@ Rectangle {
         TextMetrics { id: openText; font: openAction.font; text: openAction.text }
         readonly property bool compact: strip.width < 270 + openText.advanceWidth
         display: compact ? AbstractButton.IconOnly : AbstractButton.TextOnly
-        icon.source: compact && visible ? assetsBase + "icons/open_regular.svg" : ""
+        icon.source: compact && visible ? iconsBase + "open_regular.svg" : ""
         icon.width: 17; icon.height: 17
         hint: compact ? text : ""
         Accessible.name: text
         width: !visible ? 0 : compact ? 34 : implicitWidth
         height: 34; leftPadding: 8; rightPadding: 8
-        palette.buttonText: enabled ? theme.state.accent : theme.state.disabled
+        palette.buttonText: enabled ? uiColors.accent : uiColors.disabled
         onClicked: strip.openRequested()
     }
     UiButton {
@@ -71,8 +71,8 @@ Rectangle {
         appearance: "quiet"
         width: 34; height: 34; padding: 0; leftPadding: 0; rightPadding: 0
         icon.width: 17; icon.height: 17
-        icon.source: assetsBase + (copied.running ? "icons/check_regular.svg" : "icons/copy_regular.svg")
-        icon.color: copied.running ? theme.state.success : theme.state.accent
+        icon.source: iconsBase + (copied.running ? "check_regular.svg" : "copy_regular.svg")
+        icon.color: copied.running ? uiColors.success : uiColors.accent
         hint: strip.copyHint
         enabled: pathField.text.length > 0
         onClicked: {

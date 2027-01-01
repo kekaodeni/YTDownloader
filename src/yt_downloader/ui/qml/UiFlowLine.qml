@@ -27,7 +27,7 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: height / 2
-        color: theme.state.accent
+        color: uiColors.accent
         opacity: motion.reduced ? .68 : .12
     }
     NumberAnimation on phase {
@@ -48,11 +48,11 @@ Item {
             opacity: Math.min(1, swell * 1.4)
             gradient: Gradient {
                 orientation: Gradient.Horizontal
-                GradientStop { position: 0; color: Qt.alpha(theme.state.accent, 0) }
-                GradientStop { position: .36; color: Qt.alpha(theme.state.accentHover, .62) }
-                GradientStop { position: .64; color: theme.state.accent }
-                GradientStop { position: .82; color: theme.state.dark ? "#96DBFF" : "#3BB9FA" }
-                GradientStop { position: 1; color: Qt.alpha(theme.state.accent, 0) }
+                GradientStop { position: 0; color: Qt.alpha(uiColors.accent, 0) }
+                GradientStop { position: .36; color: Qt.alpha(uiColors.accentHover, .62) }
+                GradientStop { position: .64; color: uiColors.accent }
+                GradientStop { position: .82; color: uiColors.dark ? "#96DBFF" : "#3BB9FA" }
+                GradientStop { position: 1; color: Qt.alpha(uiColors.accent, 0) }
             }
         }
     }

@@ -52,7 +52,7 @@ ScrollBar {
         Rectangle {
             anchors.centerIn: parent
             width: 8; height: Math.max(0, parent.height - 8); radius: width / 2
-            color: theme.state.secondary
+            color: uiColors.secondary
             opacity: bar.pressed ? 0.1 : bar.restingTrackOpacity
         }
     }
@@ -61,7 +61,7 @@ ScrollBar {
             objectName: "scrollThumb"
             anchors.horizontalCenter: parent.horizontalCenter
             width: bar.thumbWidth; height: parent.height; radius: width / 2
-            color: theme.state.secondary
+            color: uiColors.secondary
             opacity: bar.pressed ? 0.85 : bar.restingThumbOpacity
         }
     }

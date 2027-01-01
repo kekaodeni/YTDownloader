@@ -8,11 +8,43 @@ from urllib.parse import urlsplit
 import yt_dlp
 
 from yt_downloader.core.models import CookieProfile
+from yt_downloader.core.url import InvalidMediaUrl, normalize_media_url
 
 BROWSERS = ('chrome', 'edge', 'firefox', 'brave', 'opera', 'chromium')
 
 
 class ReadOnlyCookieYoutubeDL(yt_dlp.YoutubeDL):
+    douyin_player_cookies = ()
+
+    def prepare_douyin_player(self, url, profile):
+        """Snapshot only the opted-in site's cookies before any guest redirects."""
+        from yt_downloader.services.douyin_player import DETAIL_PATH, PLAYER_ORIGIN
+
+        self.douyin_player_cookies = ()
+        if (not profile or profile.source_type == 'none'
+                or urlsplit(url).hostname not in {'v.douyin.com', 'www.douyin.com', 'douyin.com'}
+                or not route_cookie_profile((profile,), url).profile
+                or not route_cookie_profile((profile,), PLAYER_ORIGIN).profile):
+            return
+        endpoint = PLAYER_ORIGIN.rstrip('/') + DETAIL_PATH
+        self.douyin_player_cookies = tuple(
+            cookie for cookie in self.cookiejar.get_cookies_for_url(endpoint)
+            if cookie.domain.casefold() in {'.douyin.com', 'www.douyin.com', '.www.douyin.com'}
+            and not cookie.is_expired() and cookie.name and cookie.value
+            and cookie.path.startswith('/') and not cookie.port_specified
+            and not cookie.name.casefold().startswith('__host-'))
+
+    def get_info_extractor(self, ie_key):
+        extractor = super().get_info_extractor(ie_key)
+        if ie_key == 'Douyin':
+            # Install only for this instance, after yt-dlp's lazy site import.
+            # Both metadata and downloads must resolve the same format IDs.
+            from yt_downloader.services.douyin import DouyinIE, NativeDouyinIE
+            if type(extractor) is NativeDouyinIE:
+                extractor = DouyinIE()
+                self.add_info_extractor(extractor)
+        return extractor
+
     def save_cookies(self):
         # YoutubeDL normally writes the cookiefile on close; user files are inputs only.
         pass
@@ -102,6 +134,12 @@ def _site_host(host: str) -> str:
 
 
 def cookie_site_domain(url: str) -> str:
+    # This also runs on each edit. An unfinished IPv6 host or an oversized
+    # label must not raise in the UI or select a profile for an invalid URL.
+    try:
+        url = normalize_media_url(url)
+    except InvalidMediaUrl:
+        return ''
     return _site_host(urlsplit(url).hostname or '')
 
 
@@ -115,7 +153,7 @@ def cookie_site_name(url: str, profile=None) -> str:
 
 def route_cookie_profile(profiles, url) -> CookieRoute:
     """Choose one site-matched reference; never guess among equal matches."""
-    host = _site_host(urlsplit(url).hostname or '')
+    host = cookie_site_domain(url)
     if not host:
         return CookieRoute(None, 'missing')
     ranked = []

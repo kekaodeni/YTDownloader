@@ -76,18 +76,25 @@ def test_settings_has_keyboard_secondary_navigation_and_one_category(quick_windo
 
 @pytest.mark.parametrize('theme', ['light', 'dark'])
 @pytest.mark.parametrize('locale', ['zh-CN', 'ru-RU', 'es-ES'])
-def test_settings_categories_preserve_navigation_and_wrap_rows(quick_window, qapp, theme, locale):
+def test_settings_categories_preserve_navigation_and_wrap_rows(quick_window, qapp, qtbot, theme, locale):
     quick_window.root.resize(600, 700)
     quick_window._select_page(3)
     quick_window.theme.set_mode(theme)
     quick_window.i18n.setLanguage(locale)
-    run_frames(qapp, 350)
+    page = find_item(quick_window, 'pageHost-3')
+    qtbot.waitUntil(lambda: page.opacity() == 1, timeout=2000)
     nav = find_item(quick_window, 'settingsNavigation')
-    from PySide6.QtCore import QPointF
+    hosts = [find_item(quick_window, f'settingsHost-{i}') for i in range(6)]
     position = nav.mapToScene(QPointF())
     for category in range(6):
         quick_window.settings_page.selectCategory(category)
-        run_frames(qapp, 240)
+        # The previous category stays visible until the render thread
+        # completes the crossfade and notifies the GUI thread.
+        qtbot.waitUntil(
+            lambda: hosts[category].opacity() == 1
+            and all(not host.isVisible() for i, host in enumerate(hosts) if i != category),
+            timeout=2000,
+        )
         for index in range(6):
             assert find_item(quick_window, f'settingsCategory-{index}').isVisible() == (index == category)
         scroll = find_item(quick_window, 'settingsScroll')
@@ -115,11 +122,16 @@ def test_main_and_settings_share_sliding_selected_surface(quick_window, qapp, re
     quick_window.settings_page.setSetting('reduce_motion', reduced)
     main = find_item(quick_window, 'mainNavigation-selection')
     quick_window._select_page(1)
+    row = find_item(quick_window, 'nav-1')
+    destination = row.y()
+    assert destination > 0
     run_frames(qapp, 60)
     if reduced:
-        assert main.y() == 49
+        assert main.y() == destination
     else:
-        assert 0 < main.y() < 49
+        assert 0 < main.y() < destination
+        run_frames(qapp, 240)
+    assert main.y() == destination and main.height() == row.height()
     quick_window._select_page(3)
     run_frames(qapp)
     selected = find_item(quick_window, 'settingsNavigation-selection')

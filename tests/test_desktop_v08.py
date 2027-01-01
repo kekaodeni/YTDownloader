@@ -80,7 +80,9 @@ def test_parse_keeps_queue_stable_then_expands_inline(quick_window, qapp, qtbot,
     run_frames(qapp, 380)
     panel = find_item(w, 'downloadPanel')
     assert panel.property('opened')
-    assert panel.width() == pytest.approx(tasks.width() - 20, abs=1)
+    # The inline card and each task share the same scroll gutter.
+    assert panel.width() == pytest.approx(tasks.width() - 18, abs=1)
+    assert panel.width() == pytest.approx(find_item(w, 'task-' + request.task_id).width(), abs=1)
     assert panel.mapToScene(QPointF()).y() == pytest.approx(tasks.mapToScene(QPointF()).y(), abs=1)
     page.setField('filename', 'my edit')
     page.setAdvancedToggle('advancedExpanded', True)
@@ -219,5 +221,7 @@ def test_task_more_menu_routes_removal_separately_from_cancel(quick_window, qapp
     run_frames(qapp, 250)
     assert removed == [request.task_id] and cancelled == []
     assert options.hasActiveFocus()
-    click_item(w, find_item(w, 'taskCancel-' + request.task_id))
+    click_item(w, options)
+    run_frames(qapp, 220)
+    click_item(w, find_item(w, 'taskMenu-cancel-' + request.task_id))
     assert cancelled == [request.task_id]

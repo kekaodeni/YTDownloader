@@ -6,7 +6,7 @@ Rectangle {
     property var m: i18n.messages
     anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: 24
     width: Math.min(430, parent.width - 48); height: content.implicitHeight + 36
-    color: theme.state.elevated; radius: 10; border.color: theme.state.controlStroke
+    color: uiColors.elevated; radius: 10; border.color: uiColors.controlStroke
     enabled: engines.state.notice && !shell.state.notificationVisible
     opacity: enabled ? 1 : 0; visible: opacity > 0
     Behavior on opacity { NumberAnimation { duration: motion.fast } }

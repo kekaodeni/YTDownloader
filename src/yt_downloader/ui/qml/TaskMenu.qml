@@ -43,7 +43,7 @@ UiMenu {
         required property string glyph
         objectName: "taskMenu-" + command + "-" + actions.task.id
         text: i18n.messages[labelKey]
-        icon.source: assetsBase + "icons/" + glyph + "_regular.svg"
+        icon.source: iconsBase + glyph + "_regular.svg"
         implicitHeight: visible ? 36 : 0
         onTriggered: {
             if (actions.summary) download.summaryAction(actions.task.id, command)
@@ -91,7 +91,7 @@ UiMenu {
     Command {
         command: "redownload"; labelKey: "action.redownload"; glyph: "retry"
         visible: !actions.summary && !actions.task.cancel && !actions.task.retry && !actions.choosing
-        enabled: !download.state.busy
+        enabled: !download.fields.busy
     }
     Command {
         command: "copy"; labelKey: "action.copy_link"; glyph: "copy"
@@ -99,7 +99,7 @@ UiMenu {
     }
     MenuSeparator {
         padding: 5
-        contentItem: Rectangle { implicitHeight: 1; color: theme.state.stroke }
+        contentItem: Rectangle { implicitHeight: 1; color: uiColors.stroke }
     }
     Command {
         objectName: "taskRemove-" + actions.task.id

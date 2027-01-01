@@ -115,6 +115,25 @@ def test_cookie_ui_pending(qapp, tmp_path):
     assert page.state['cookieAuthSeverity'] == 'neutral'
 
 
+def test_cookie_summary_keeps_status_and_auth_evidence_distinct(qapp, tmp_path):
+    page = page_for('bilibili.com', tmp_path)
+    assert page.state['cookieSummary'] == 'B站待验证'
+    page.requestParse()
+    assert page.state['cookieSummary'] == 'B站验证中'
+    for state, label in ((AuthState.VALID, 'B站已登录'), (AuthState.UNKNOWN, 'B站登录未确认'),
+                         (AuthState.INVALID, 'B站登录失效')):
+        page._show_auth_state(state, cookie_used=True, parse_succeeded=True)
+        assert page.state['cookieSummary'] == label
+        assert bool(page.state['cookieSignedIn']) is (state is AuthState.VALID)
+        assert 'Cookie' in page.state['cookieAuthStatus']
+    page.setCookieEnabled(False)
+    assert page.state['cookieSummary'] == ''
+    page = page_for('douyin.com', tmp_path)
+    page._show_auth_state(AuthState.UNKNOWN, cookie_used=True, parse_succeeded=True)
+    assert page.state['cookieSummary'] == '抖音已读取'
+    assert not page.state['cookieSignedIn']
+
+
 def test_youtube_public_success_keeps_auth_unknown(qapp, tmp_path):
     page = page_for('youtube.com', tmp_path)
     media = replace(_request(tmp_path).video, auth_state=AuthState.UNKNOWN, cookie_used=True)
@@ -160,6 +179,8 @@ def test_used_successfully_translates_live_for_every_site(qapp, tmp_path):
         translator.setLanguage(locale)
         assert translator.validateCoverage() == []
         assert page.state['cookieAuthStatus'] == translator.text('download.cookie_used', {'site': page._cookie_site_name()})
+        assert page.state['cookieSummary'] == translator.text('download.cookie_summary_used', {'site': page._cookie_site_name()})
+        assert not page.state['cookieSignedIn']
         assert 'YouTube' not in page.state['cookieAuthStatus']
         assert page.state['cookieAuthSeverity'] == 'success'
         assert page.video.auth_state is AuthState.UNKNOWN
@@ -174,3 +195,33 @@ def test_invalid_toolbar_uses_error_color(quick_window, qapp):
     page.set_cookie_parse_error('COOKIE_INVALID', auth_state=AuthState.INVALID, cookie_used=True)
     run_frames(qapp)
     assert find_item(quick_window, 'cookieAuthStatus').property('color').name().lower() == quick_window.theme.state['danger'].lower()
+
+
+@pytest.mark.parametrize('mode', ['light', 'dark'])
+def test_cookie_outcome_colors_survive_successful_parse(quick_window, qapp, tmp_path, mode):
+    from conftest import find_item, run_frames
+    from yt_downloader.core.models import ParseState
+
+    w = quick_window
+    w.theme.set_mode(mode)
+    w.root.resize(1200, 800)
+    page = w.download_page
+    page.set_cookie_state((profile('douyin.com'), profile('bilibili.com')))
+    page.setCookieEnabled(True)
+    for site, auth, used, color in [
+        ('v.douyin.com', AuthState.UNKNOWN, True, 'success'),
+        ('www.douyin.com', AuthState.INVALID, False, 'warning'),
+        ('bilibili.com', AuthState.VALID, True, 'success'),
+        ('bilibili.com', AuthState.UNKNOWN, True, 'warning'),
+        ('bilibili.com', AuthState.INVALID, True, 'danger'),
+    ]:
+        page.set_url('https://' + site + '/video/123')
+        page.set_parse_state(ParseState.SUCCEEDED)
+        page.show_video(replace(_request(tmp_path).video, url=page.state['url'], auth_state=auth, cookie_used=used))
+        run_frames(qapp)
+        label = find_item(w, 'cookieAuthStatus')
+        assert label.isVisible() and page.video.auth_state is auth
+        assert label.property('color').name().lower() == w.theme.state[color].lower()
+        if color == 'success':
+            assert label.property('color') == find_item(w, 'parseStatus').property('color')
+    assert len({w.theme.state[k] for k in ('success', 'warning', 'danger')}) == 3

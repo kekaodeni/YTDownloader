@@ -14,7 +14,7 @@ ColumnLayout {
         visible: text.length > 0
         text: root.active && root.info.noticeKey ? i18n.messages[root.info.noticeKey] : ""
         wrapMode: Text.Wrap
-        color: root.info.noticeError ? theme.state.danger : theme.state.secondary
+        color: root.info.noticeError ? uiColors.danger : uiColors.secondary
         Accessible.role: Accessible.StaticText
     }
     UiProgress {

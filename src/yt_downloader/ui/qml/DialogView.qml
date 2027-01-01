@@ -11,7 +11,7 @@ Dialog {
     readonly property bool isError: s.kind === "error" || s.kind === "empty_media"
     readonly property bool cookieError: s.kind === "error" && !!s.cookieError
     readonly property bool pairedActions: cookieError && (s.errorActions || []).length === 2
-    readonly property color warningTone: theme.state.dark ? "#F3BB69" : "#995400"
+    readonly property color warningTone: uiColors.dark ? "#F3BB69" : "#995400"
     readonly property bool isExit: s.kind === "confirm" && !!s.exitPrompt
     readonly property bool isCover: s.kind === "cover"
     readonly property bool isSupport: s.kind === "coverSupport"
@@ -32,7 +32,7 @@ Dialog {
     topPadding: isBrowserGuide || compact ? 0 : 24
     bottomPadding: isBrowserGuide ? 0 : compact ? 8 : 24
     title: s.title
-    background: Rectangle { radius: 12; color: theme.state.elevated; border.color: theme.state.stroke }
+    background: Rectangle { radius: uiSizes.corner; color: uiColors.elevated; border.color: uiColors.stroke }
     header: Item {
         implicitHeight: popup.isBrowserGuide ? guideHeader.implicitHeight + 36
                       : popup.isExit || popup.cookieError ? heading.implicitHeight + 28
@@ -41,12 +41,12 @@ Dialog {
             visible: popup.isError || popup.isExit || popup.isCover || popup.isSupport
             x: 24; y: popup.isExit || popup.cookieError ? 24 : 20
             width: popup.isExit || popup.cookieError ? 42 : 36; height: width; radius: 10
-            color: Qt.alpha(popup.cookieError ? popup.warningTone : theme.state.accent, .1)
+            color: Qt.alpha(popup.cookieError ? popup.warningTone : uiColors.accent, .1)
             UiGlyph {
                 anchors.centerIn: parent
                 name: popup.cookieError ? "account" : popup.isSupport ? "folder" : popup.isCover ? "image" : popup.isExit ? (popup.s.pausedOnly ? "pause" : "history") : "info"
                 size: popup.isExit || popup.cookieError ? 22 : 20
-                tint: popup.cookieError ? popup.warningTone : theme.state.accent
+                tint: popup.cookieError ? popup.warningTone : uiColors.accent
             }
         }
         UiButton {
@@ -55,8 +55,8 @@ Dialog {
             anchors.right: parent.right; anchors.rightMargin: 14; y: 14
             implicitHeight: 34; implicitWidth: 34; leftPadding: 0; rightPadding: 0
             appearance: "quiet"; hint: i18n.messages["common.close"]
-            icon.source: assetsBase + "icons/dismiss_regular.svg"
-            icon.width: 22; icon.height: 22; icon.color: theme.state.secondary
+            icon.source: iconsBase + "dismiss_regular.svg"
+            icon.width: 22; icon.height: 22; icon.color: uiColors.secondary
             enabled: popup.s.closeEnabled; onClicked: popup.session.reject()
         }
         UiText {
@@ -77,9 +77,9 @@ Dialog {
             x: 24; y: 18; width: parent.width - 48; spacing: 10
             RowLayout {
                 Layout.fillWidth: true; spacing: 10
-                UiGlyph { name: "book"; size: 22; tint: theme.state.accent }
+                UiGlyph { name: "book"; size: 22; tint: uiColors.accent }
                 UiText { objectName: "guideTitle"; Layout.fillWidth: true; text: popup.s.title; role: "SectionTitle"; wrapMode: Text.Wrap }
-                UiButton { id: guideClose; objectName: "guideHeaderClose"; appearance: "quiet"; icon.source: assetsBase + "icons/dismiss_regular.svg"; icon.width: 16; icon.height: 16; hint: i18n.messages["common.close"]; enabled: popup.s.closeEnabled; onClicked: popup.session.reject() }
+                UiButton { id: guideClose; objectName: "guideHeaderClose"; appearance: "quiet"; icon.source: iconsBase + "dismiss_regular.svg"; icon.width: 16; icon.height: 16; hint: i18n.messages["common.close"]; enabled: popup.s.closeEnabled; onClicked: popup.session.reject() }
             }
             BrowserTabs {
                 objectName: "guideBrowserTabs"
@@ -89,7 +89,7 @@ Dialog {
                 onChosen: browser => popup.session.selectBrowser(browser)
             }
         }
-        Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: theme.state.stroke; visible: popup.isBrowserGuide }
+        Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: uiColors.stroke; visible: popup.isBrowserGuide }
     }
     Overlay.modal: UiDimmer { }
     function focusClose() {
@@ -153,7 +153,7 @@ Dialog {
                 Layout.leftMargin: popup.isExit || popup.cookieError ? 56 : 0
                 Layout.rightMargin: popup.cookieError ? 8 : 0
                 lineHeight: popup.compact ? 1.25 : 1
-                text: popup.s.message; wrapMode: Text.Wrap; color: theme.state.secondary
+                text: popup.s.message; wrapMode: Text.Wrap; color: uiColors.secondary
             }
             Loader {
                 Layout.fillWidth: true; visible: active; active: popup.isSupport
@@ -179,7 +179,7 @@ Dialog {
                 Behavior on reveal { NumberAnimation { duration: motion.geometry; easing.type: motion.easing } }
                 readonly property real detailHeight: Math.min(160, Math.max(46, errorText.implicitHeight + 24))
                 implicitHeight: detailRow.height + detailHeight * reveal
-                radius: 8; color: theme.state.subtle; clip: true
+                radius: 8; color: uiColors.subtle; clip: true
                 Item {
                     id: detailRow
                     width: parent.width; height: 40
@@ -190,11 +190,11 @@ Dialog {
                         height: parent.height
                         text: popup.detailsOpen ? i18n.messages["error.hide_details"] : i18n.messages["error.details"]
                         appearance: "quiet"; leftPadding: 12; rightPadding: 10
-                        palette.buttonText: hovered || visualFocus ? theme.state.accent : theme.state.secondary
+                        palette.buttonText: hovered || visualFocus ? uiColors.accent : uiColors.secondary
                         contentItem: RowLayout {
                             spacing: 8
                             Image {
-                                source: assetsBase + (theme.state.dark ? "icons/chevron_down_dark.svg" : "icons/chevron_down_light.svg")
+                                source: iconsBase + (uiColors.dark ? "chevron_down_dark.svg" : "chevron_down_light.svg")
                                 sourceSize: Qt.size(14, 14)
                                 rotation: popup.detailsOpen ? 180 : 0
                                 Behavior on rotation { NumberAnimation { duration: motion.fast; easing.type: motion.easing } }
@@ -214,16 +214,16 @@ Dialog {
                         visible: popup.detailsOpen; opacity: diagnostics.reveal
                         appearance: "quiet"; display: AbstractButton.IconOnly
                         text: i18n.messages["error.copy_report"]; hint: text
-                        icon.source: assetsBase + (copied.running ? "icons/check_regular.svg" : "icons/copy_regular.svg")
+                        icon.source: iconsBase + (copied.running ? "check_regular.svg" : "copy_regular.svg")
                         icon.width: 16; icon.height: 16
-                        icon.color: copied.running ? theme.state.success : theme.state.accent
+                        icon.color: copied.running ? uiColors.success : uiColors.accent
                         onClicked: { popup.session.copyReport(); copied.restart() }
                         Timer { id: copied; interval: 1500 }
                     }
                 }
                 Rectangle {
                     x: 12; y: detailRow.height; width: parent.width - 24; height: 1
-                    color: theme.state.stroke; opacity: diagnostics.reveal
+                    color: uiColors.stroke; opacity: diagnostics.reveal
                 }
                 Item {
                     y: detailRow.height; width: parent.width; height: diagnostics.detailHeight
@@ -242,7 +242,7 @@ Dialog {
                             x: 12; y: 12; width: Math.max(1, detailsView.width - 12 - detailsView.contentInsetRight)
                             text: popup.s.details || ""; textFormat: TextEdit.PlainText
                             readOnly: true; selectByMouse: true; wrapMode: TextEdit.Wrap
-                            color: theme.state.secondary; selectionColor: theme.state.selection; selectedTextColor: theme.state.text
+                            color: uiColors.secondary; selectionColor: uiColors.selection; selectedTextColor: uiColors.text
                             font.family: theme.fontFamily("Caption", text); font.pointSize: theme.fontSize("Caption")
                             font.weight: theme.fontWeight("Caption")
                         }
@@ -252,14 +252,14 @@ Dialog {
             ColumnLayout {
                 Layout.fillWidth: true; visible: popup.s.kind === "update"; spacing: 12
                 UiText { objectName: "updateVersions"; Layout.fillWidth: true; text: i18n.messages["update.version_comparison"].replace("{current}", popup.s.currentVersion || "").replace("{target}", popup.s.targetVersion || "").replace("{size}", popup.s.packageSize || ""); wrapMode: Text.Wrap; textFormat: Text.PlainText }
-                UiCombo { objectName: "updateLanguage"; accessibleName: i18n.messages["update.notes_language"]; model: [i18n.languages[0].name, i18n.languages[2].name]; currentIndex: popup.s.language === "en" ? 1 : 0; onActivated: popup.session.setLanguage(currentIndex === 1 ? "en" : "zh-CN") }
+                UiCombo { objectName: "updateLanguage"; accessibleName: i18n.messages["update.notes_language"]; model: [i18n.languages[0].name, i18n.languages[2].name]; valueIndex: popup.s.language === "en" ? 1 : 0; onActivated: popup.session.setLanguage(currentIndex === 1 ? "en" : "zh-CN") }
                 UiScrollView {
                     wheel.outer: viewport.wheel
                     contentHeight: notesText.implicitHeight
                     objectName: "updateNotesScroll"
                     Layout.fillWidth: true; Layout.preferredHeight: Math.min(160, Math.max(70, popup.height * 0.24))
                     clip: true; contentWidth: availableWidth
-                    TextArea { id: notesText; objectName: "updateNotes"; text: popup.s.notes || ""; textFormat: TextEdit.PlainText; readOnly: true; selectByMouse: true; wrapMode: TextEdit.Wrap; color: theme.state.text; selectionColor: theme.state.selection; selectedTextColor: theme.state.text; font.family: theme.fontFamily("Body", text); font.pointSize: theme.fontSize("Body"); background: Rectangle { color: theme.state.subtle; radius: 8 } }
+                    TextArea { id: notesText; objectName: "updateNotes"; text: popup.s.notes || ""; textFormat: TextEdit.PlainText; readOnly: true; selectByMouse: true; wrapMode: TextEdit.Wrap; color: uiColors.text; selectionColor: uiColors.selection; selectedTextColor: uiColors.text; font.family: theme.fontFamily("Body", text); font.pointSize: theme.fontSize("Body"); background: Rectangle { color: uiColors.subtle; radius: 8 } }
                 }
                 UiProgress { Layout.fillWidth: true; visible: popup.s.progressVisible || false; value: popup.s.progress || 0 }
                 UiText { objectName: "updateProgressText"; Layout.fillWidth: true; visible: popup.s.progressVisible || false; text: popup.s.progressText || ""; role: "Caption"; wrapMode: Text.Wrap }
@@ -277,34 +277,34 @@ Dialog {
             }
             ColumnLayout {
                 Layout.fillWidth: true; visible: popup.s.kind === "cookie"; spacing: 10
-                UiText { Layout.fillWidth: true; text: i18n.messages["cookie.profile_name_help"]; role: "Caption"; color: theme.state.secondary; wrapMode: Text.Wrap }
+                UiText { Layout.fillWidth: true; text: i18n.messages["cookie.profile_name_help"]; role: "Caption"; color: uiColors.secondary; wrapMode: Text.Wrap }
                 UiText { text: i18n.messages["cookie.source"]; role: "Caption" }
-                UiCombo { objectName: "cookieSourceCombo"; Layout.fillWidth: true; model: [i18n.messages["cookie.source_browser"], i18n.messages["cookie.source_file"]]; currentIndex: popup.s.source === "file" ? 1 : 0; onActivated: popup.session.setSource(currentIndex === 1 ? "file" : "browser") }
+                UiCombo { objectName: "cookieSourceCombo"; Layout.fillWidth: true; model: [i18n.messages["cookie.source_browser"], i18n.messages["cookie.source_file"]]; valueIndex: popup.s.source === "file" ? 1 : 0; onActivated: popup.session.setSource(currentIndex === 1 ? "file" : "browser") }
                 UiText { text: i18n.messages["cookie.profile_name"]; role: "Caption" }
                 UiField { objectName: "cookieName"; Layout.fillWidth: true; text: popup.s.name || ""; onTextChanged: popup.session.setField("name", text) }
                 UiText { text: i18n.messages["cookie.domain"]; role: "Caption" }
                 UiField { objectName: "cookieDomain"; Layout.fillWidth: true; text: popup.s.domain || ""; onTextChanged: popup.session.setField("domain", text); placeholderText: i18n.messages["cookie.domain_placeholder"] }
-                UiCombo { objectName: "cookieBrowser"; visible: popup.s.source === "browser"; Layout.fillWidth: true; model: ["Chrome", "Edge", "Firefox", "Brave", "Opera", "Chromium"]; property var values: ["chrome", "edge", "firefox", "brave", "opera", "chromium"]; currentIndex: Math.max(0, values.indexOf(popup.s.browser)); onActivated: popup.session.setField("browser", values[currentIndex]) }
+                UiCombo { objectName: "cookieBrowser"; visible: popup.s.source === "browser"; Layout.fillWidth: true; model: ["Chrome", "Edge", "Firefox", "Brave", "Opera", "Chromium"]; property var values: ["chrome", "edge", "firefox", "brave", "opera", "chromium"]; valueIndex: Math.max(0, values.indexOf(popup.s.browser)); onActivated: popup.session.setField("browser", values[currentIndex]) }
                 UiField { objectName: "cookieBrowserProfile"; visible: popup.s.source === "browser"; Layout.fillWidth: true; text: popup.s.browserProfile || ""; placeholderText: i18n.messages["cookie.browser_profile_optional"]; Accessible.name: i18n.messages["cookie.browser_profile"]; onTextChanged: popup.session.setField("browserProfile", text) }
                 RowLayout { Layout.fillWidth: true; visible: popup.s.source === "file"
                     UiText { Layout.fillWidth: true; text: popup.s.fileLabel || i18n.messages["cookie.file_not_selected"]; role: "Caption"; elide: Text.ElideLeft }
                     UiButton { objectName: "cookieBrowse"; text: i18n.messages["common.browse"]; onClicked: popup.session.browse() }
                 }
-                UiText { Layout.fillWidth: true; text: popup.s.source === "file" ? i18n.messages["cookie.file_help"] : i18n.messages["cookie.browser_help"]; role: "Caption"; color: theme.state.secondary; wrapMode: Text.Wrap }
-                UiText { Layout.fillWidth: true; text: popup.s.message || ""; role: "Caption"; color: theme.state.secondary; wrapMode: Text.Wrap }
+                UiText { Layout.fillWidth: true; text: popup.s.source === "file" ? i18n.messages["cookie.file_help"] : i18n.messages["cookie.browser_help"]; role: "Caption"; color: uiColors.secondary; wrapMode: Text.Wrap }
+                UiText { Layout.fillWidth: true; text: popup.s.message || ""; role: "Caption"; color: uiColors.secondary; wrapMode: Text.Wrap }
             }
         }
     }
     footer: Item {
         implicitHeight: popup.isBrowserGuide ? guideFooter.implicitHeight + 32 : actions.implicitHeight + (popup.compact ? 40 : 32)
-        Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; height: 1; color: theme.state.stroke; visible: popup.isBrowserGuide }
+        Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; height: 1; color: uiColors.stroke; visible: popup.isBrowserGuide }
         RowLayout {
             id: guideFooter
             objectName: "guideFooter"
             visible: popup.isBrowserGuide
             x: 24; y: 16; width: parent.width - 48; spacing: 10
             UiGlyph { name: "shield"; size: 18 }
-            UiText { objectName: "guidePrivacy"; Layout.fillWidth: true; text: i18n.messages["browser.privacy"]; role: "Caption"; color: theme.state.secondary; wrapMode: Text.Wrap }
+            UiText { objectName: "guidePrivacy"; Layout.fillWidth: true; text: i18n.messages["browser.privacy"]; role: "Caption"; color: uiColors.secondary; wrapMode: Text.Wrap }
         }
         Flow {
             id: actions
@@ -337,7 +337,7 @@ Dialog {
                 width: popup.isExit ? actions.exitWidth : popup.isRemoval ? actions.buttonWidth : implicitWidth
                 leftPadding: popup.isRemoval ? 20 : 14; rightPadding: leftPadding
                 text: popup.s.acceptText || ""; appearance: popup.isRemoval || popup.isExit ? "destructive" : "danger"; visible: popup.s.kind === "confirm"
-                icon.source: popup.s.removal ? assetsBase + "icons/delete_regular.svg" : ""
+                icon.source: popup.s.removal ? iconsBase + "delete_regular.svg" : ""
                 icon.width: 17; icon.height: 17
                 onClicked: popup.session.answer(true)
             }

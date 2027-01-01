@@ -16,8 +16,8 @@ Dialog {
     background: Rectangle {
         objectName: "profileEditorSurface"
         radius: profileEditor.surfaceRadius
-        color: theme.state.elevated
-        border.color: theme.state.stroke
+        color: uiColors.elevated
+        border.color: uiColors.stroke
     }
     Overlay.modal: UiDimmer { }
     opacity: 0; scale: motion.popupScale
@@ -62,20 +62,20 @@ Dialog {
                 UiField { objectName: "profileNameInput"; Layout.fillWidth: true; text: settings.state.profileDraftName; placeholderText: i18n.messages["settings.profile_name_placeholder"]; onTextEdited: settings.editProfileField("name", text) }
             }
             SettingField { Layout.fillWidth: true; label: i18n.messages["settings.download_content"]
-                UiCombo { objectName: "profileContentMode"; Layout.fillWidth: true; accessibleName: i18n.messages["settings.download_content"]; model: [i18n.messages["settings.content_video_audio"], i18n.messages["settings.content_video"], i18n.messages["settings.content_audio"]]; property var values: ["video_audio", "video_only", "audio_only"]; currentIndex: values.indexOf(settings.state.profileDraftContentMode); onActivated: settings.editProfileField("content_mode", values[currentIndex]) }
+                UiCombo { objectName: "profileContentMode"; Layout.fillWidth: true; accessibleName: i18n.messages["settings.download_content"]; model: [i18n.messages["settings.content_video_audio"], i18n.messages["settings.content_video"], i18n.messages["settings.content_audio"]]; property var values: ["video_audio", "video_only", "audio_only"]; valueIndex: values.indexOf(settings.state.profileDraftContentMode); onActivated: settings.editProfileField("content_mode", values[currentIndex]) }
             }
             SettingField { Layout.fillWidth: true; label: i18n.messages["download.quality"]
-                UiCombo { objectName: "profileQuality"; Layout.fillWidth: true; accessibleName: i18n.messages["download.quality"]; model: [i18n.messages["settings.quality_recommended"], i18n.messages["settings.quality_highest"], "2160p", "1440p", "1080p", "720p"]; property var values: ["recommended", "highest", "2160p", "1440p", "1080p", "720p"]; currentIndex: values.indexOf(settings.state.profileDraftQuality); onActivated: settings.editProfileField("quality_tier", values[currentIndex]) }
+                UiCombo { objectName: "profileQuality"; Layout.fillWidth: true; accessibleName: i18n.messages["download.quality"]; model: [i18n.messages["settings.quality_recommended"], i18n.messages["settings.quality_highest"], "2160p", "1440p", "1080p", "720p"]; property var values: ["recommended", "highest", "2160p", "1440p", "1080p", "720p"]; valueIndex: values.indexOf(settings.state.profileDraftQuality); onActivated: settings.editProfileField("quality_tier", values[currentIndex]) }
             }
             SettingField { Layout.fillWidth: true; label: i18n.messages["settings.video_codec"]
-                UiCombo { objectName: "profileCodec"; Layout.fillWidth: true; accessibleName: i18n.messages["settings.video_codec"]; model: [i18n.messages["settings.codec_auto"], "AV1", "VP9", "H.264"]; property var values: ["auto", "av1", "vp9", "h264"]; currentIndex: values.indexOf(settings.state.profileDraftCodec); onActivated: settings.editProfileField("codec_preference", values[currentIndex]) }
+                UiCombo { objectName: "profileCodec"; Layout.fillWidth: true; accessibleName: i18n.messages["settings.video_codec"]; model: [i18n.messages["settings.codec_auto"], "AV1", "VP9", "H.264"]; property var values: ["auto", "av1", "vp9", "h264"]; valueIndex: values.indexOf(settings.state.profileDraftCodec); onActivated: settings.editProfileField("codec_preference", values[currentIndex]) }
             }
             GridLayout { Layout.fillWidth: true; columns: 2; columnSpacing: 12; rowSpacing: 0
                 SettingField { Layout.fillWidth: true; label: i18n.messages["settings.audio_format"]
-                    UiCombo { objectName: "profileAudioCodec"; Layout.fillWidth: true; accessibleName: i18n.messages["settings.audio_format"]; model: [i18n.messages["settings.audio_original"], "M4A", "MP3", "Opus", "FLAC"]; property var values: ["original", "m4a", "mp3", "opus", "flac"]; currentIndex: values.indexOf(settings.state.profileDraftAudioCodec); onActivated: settings.editProfileField("audio_codec", values[currentIndex]) }
+                    UiCombo { objectName: "profileAudioCodec"; Layout.fillWidth: true; accessibleName: i18n.messages["settings.audio_format"]; model: [i18n.messages["settings.audio_original"], "M4A", "MP3", "Opus", "FLAC"]; property var values: ["original", "m4a", "mp3", "opus", "flac"]; valueIndex: values.indexOf(settings.state.profileDraftAudioCodec); onActivated: settings.editProfileField("audio_codec", values[currentIndex]) }
                 }
                 SettingField { Layout.fillWidth: true; label: i18n.messages["settings.audio_quality"]
-                    UiCombo { objectName: "profileAudioQuality"; Layout.fillWidth: true; accessibleName: i18n.messages["settings.audio_quality"]; model: [i18n.messages["settings.audio_original_short"], "320 kbps", "256 kbps", "192 kbps", "128 kbps"]; property var values: ["original", "320", "256", "192", "128"]; currentIndex: values.indexOf(settings.state.profileDraftAudioQuality); onActivated: settings.editProfileField("audio_quality", values[currentIndex]) }
+                    UiCombo { objectName: "profileAudioQuality"; Layout.fillWidth: true; accessibleName: i18n.messages["settings.audio_quality"]; model: [i18n.messages["settings.audio_original_short"], "320 kbps", "256 kbps", "192 kbps", "128 kbps"]; property var values: ["original", "320", "256", "192", "128"]; valueIndex: values.indexOf(settings.state.profileDraftAudioQuality); onActivated: settings.editProfileField("audio_quality", values[currentIndex]) }
                 }
             }
             RowLayout { Layout.fillWidth: true; spacing: 20
@@ -83,10 +83,10 @@ Dialog {
                 UiSwitch { objectName: "profileSubtitleAuto"; text: i18n.messages["settings.subtitle_auto"]; enabled: settings.state.profileDraftSubtitleEnabled; checked: settings.state.profileDraftSubtitleAuto; onToggled: settings.editProfileField("subtitle_auto", checked) }
             }
             SettingField { Layout.fillWidth: true; label: i18n.messages["settings.subtitle_format"]
-                UiCombo { objectName: "profileSubtitleFormat"; Layout.fillWidth: true; accessibleName: i18n.messages["settings.subtitle_format"]; model: ["SRT", "VTT"]; property var values: ["srt", "vtt"]; currentIndex: values.indexOf(settings.state.profileDraftSubtitleFormat); enabled: settings.state.profileDraftSubtitleEnabled; onActivated: settings.editProfileField("subtitle_format", values[currentIndex]) }
+                UiCombo { objectName: "profileSubtitleFormat"; Layout.fillWidth: true; accessibleName: i18n.messages["settings.subtitle_format"]; model: ["SRT", "VTT"]; property var values: ["srt", "vtt"]; valueIndex: values.indexOf(settings.state.profileDraftSubtitleFormat); enabled: settings.state.profileDraftSubtitleEnabled; onActivated: settings.editProfileField("subtitle_format", values[currentIndex]) }
             }
             UiSwitch { objectName: "profileSubtitleEmbed"; text: i18n.messages["settings.subtitle_embed"]; enabled: settings.state.profileDraftSubtitleEnabled; checked: settings.state.profileDraftSubtitleEmbed; onToggled: settings.editProfileField("subtitle_embed", checked) }
-            UiText { objectName: "profileEditorMessage"; Layout.fillWidth: true; visible: text.length > 0; text: i18n.sourceText(settings.state.profileMessage); role: "Caption"; color: theme.state.secondary; wrapMode: Text.Wrap }
+            UiText { objectName: "profileEditorMessage"; Layout.fillWidth: true; visible: text.length > 0; text: i18n.sourceText(settings.state.profileMessage); role: "Caption"; color: uiColors.secondary; wrapMode: Text.Wrap }
             }
         }
         RowLayout {

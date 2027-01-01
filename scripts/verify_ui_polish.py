@@ -81,13 +81,14 @@ def main() -> int:
             window._select_page(0)
             wait()
             assert 'nativeFormatSwitch' not in set(names())
-            assert find('cookieManagementButton').property('appearance') == 'normal'
+            assert find('cookieManagementButton').property('appearance') == 'quiet'
             assert find('formatCombo').property('enabled')
             assert window.download_page.state['qualityAuto'] is True
             assert 'yt-dlp' in find('formatSelectionHint').property('text')
             capture(f'download-top-{theme_mode}')
 
             filename, directory = find('filenameInput'), find('directoryInput')
+            assert filename.isVisible() and directory.isVisible()
             origin = window.root.contentItem()
             filename_x = filename.mapToItem(origin, QPointF(0, 0)).x()
             directory_x = directory.mapToItem(origin, QPointF(0, 0)).x()

@@ -65,19 +65,24 @@ def test_twenty_outward_wheel_events_finish_one_smooth_edge_pulse(quick_window, 
     assert all(top-.01 <= x[2] <= bottom+.01 and x[3] == baseline for x in observations)
 
 
-def test_edge_feedback_rearms_after_finish_direction_change_or_leaving_edge(quick_window, qapp):
+def test_edge_feedback_rearms_after_finish_direction_change_or_leaving_edge(quick_window, qapp, qtbot):
     from test_quick_scroll import wheel
     quick_window._select_page(3)
     run_frames(qapp)
     click_item(quick_window, find_item(quick_window, 'languageCombo'))
     run_frames(qapp, 180)
     view = find_item(quick_window, 'options-languageCombo')
+    # Wait for the actual pulse. Under load the first software frame can
+    # arrive after the 45 ms sampling point. The separate burst test still
+    # measures rise, peak, decay and deadline on the clock.
+    def near_peak():
+        qtbot.waitUntil(lambda: view.property('elasticOffset') > 3, timeout=105)
+
     top = view.property('originY')
     view.setProperty('contentY', top)
 
     wheel(quick_window, view, angle=120)
-    run_frames(qapp, 45)
-    assert view.property('elasticOffset') > 3
+    near_peak()
     before = view.property('elasticOffset')
     wheel(quick_window, view, angle=120)
     assert view.property('elasticOffset') == before
@@ -88,8 +93,7 @@ def test_edge_feedback_rearms_after_finish_direction_change_or_leaving_edge(quic
     assert view.property('contentY') > top
     view.setProperty('contentY', top)
     wheel(quick_window, view, angle=120)
-    run_frames(qapp, 35)
-    assert view.property('elasticOffset') > 1
+    qtbot.waitUntil(lambda: view.property('elasticOffset') > 1, timeout=100)
     view.setProperty('contentY', top+20)
     assert view.property('elasticOffset') == 0
     view.setProperty('contentY', top)
@@ -97,8 +101,7 @@ def test_edge_feedback_rearms_after_finish_direction_change_or_leaving_edge(quic
     run_frames(qapp, 180)
     assert view.property('elasticOffset') == 0
     wheel(quick_window, view, angle=120)
-    run_frames(qapp, 45)
-    assert view.property('elasticOffset') > 3
+    near_peak()
     quick_window.settings_page.setSetting('reduce_motion', True)
     assert view.property('elasticOffset') == 0
     wheel(quick_window, view, angle=120)

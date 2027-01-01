@@ -11,9 +11,10 @@ TextField {
     // The editable value, selection, clipboard and accessible text stay intact.
     property bool elideWhenInactive: false
     property string abbreviatedText: text
+    property int abbreviationMode: Text.ElideMiddle
     readonly property bool abbreviated: elideWhenInactive && !activeFocus && text.length > 0
                                         && contentWidth > width - leftPadding - rightPadding
-    readonly property color foreground: enabled ? theme.state.text : theme.state.disabled
+    readonly property color foreground: enabled ? uiColors.text : uiColors.disabled
     color: abbreviated ? "transparent" : foreground
     Text {
         anchors.left: parent.left; anchors.leftMargin: control.leftPadding
@@ -22,12 +23,12 @@ TextField {
         text: control.abbreviated ? control.abbreviatedText : ""
         visible: control.abbreviated
         color: control.foreground; font: control.font
-        elide: Text.ElideMiddle; textFormat: Text.PlainText
+        elide: control.abbreviationMode; textFormat: Text.PlainText
         Accessible.ignored: true
     }
-    placeholderTextColor: theme.state.muted
-    selectionColor: theme.state.selection
-    selectedTextColor: theme.state.text
+    placeholderTextColor: uiColors.muted
+    selectionColor: uiColors.selection
+    selectedTextColor: uiColors.text
     // The Python-side font assignment preserves the complete fallback stack;
     // a declarative family binding would collapse it back to the host default.
     onTextChanged: theme.applyFont(control, "Body", text || placeholderText)
@@ -35,9 +36,11 @@ TextField {
     selectByMouse: true
     hoverEnabled: true
     property bool parsing: false
+    property bool integrated: false
     readonly property bool showFocus: enabled && activeFocus && !parsing
     readonly property int focusOutset: 2
     background: UiInputFrame {
+        integrated: control.integrated
         focused: control.showFocus
         interactive: control.enabled
         hovered: control.hovered
